@@ -1,0 +1,409 @@
+import 'package:flutter/material.dart';
+
+import '../theme/fox_theme.dart';
+
+/// One-pixel horizontal rule.
+class Hairline extends StatelessWidget {
+  const Hairline({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(height: 1, color: FoxColors.line);
+  }
+}
+
+/// Small uppercase monospace label.
+class FoxLabel extends StatelessWidget {
+  const FoxLabel(this.text, {super.key, this.color = FoxColors.muted});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text.toUpperCase(),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: FoxText.label.copyWith(color: color),
+    );
+  }
+}
+
+/// A label that can be tapped (used in the top bar).
+class FoxTextAction extends StatelessWidget {
+  const FoxTextAction({super.key, required this.label, required this.onTap, this.color = FoxColors.text});
+
+  final String label;
+  final VoidCallback? onTap;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
+        child: FoxLabel(label, color: onTap == null ? FoxColors.faint : color),
+      ),
+    );
+  }
+}
+
+/// Status dot plus label, e.g. "● LINKED".
+class StatusTag extends StatelessWidget {
+  const StatusTag({super.key, required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        const SizedBox(width: 8),
+        FoxLabel(label, color: FoxColors.text),
+      ],
+    );
+  }
+}
+
+/// Top bar: something on the left, something on the right, a rule below.
+/// While [busy], the progress line takes the rule's place.
+class FoxTopBar extends StatelessWidget {
+  const FoxTopBar({super.key, required this.left, this.right, this.busy = false});
+
+  final Widget left;
+  final Widget? right;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget? trailing = right;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        SizedBox(
+          height: 52,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: FoxSpace.page - 4),
+            child: Row(
+              children: <Widget>[
+                Expanded(child: Align(alignment: Alignment.centerLeft, child: left)),
+                if (trailing != null) trailing,
+              ],
+            ),
+          ),
+        ),
+        if (busy) const LinearProgressIndicator(minHeight: 1) else const Hairline(),
+      ],
+    );
+  }
+}
+
+/// Opens [page] over the current screen with the 160 ms cross-fade that
+/// every screen change uses.
+class FoxFadeRoute<T> extends PageRouteBuilder<T> {
+  FoxFadeRoute(Widget page)
+      : super(
+          transitionDuration: const Duration(milliseconds: 160),
+          reverseTransitionDuration: const Duration(milliseconds: 160),
+          pageBuilder: (BuildContext context, Animation<double> animation, Animation<double> secondary) => page,
+          transitionsBuilder: (
+            BuildContext context,
+            Animation<double> animation,
+            Animation<double> secondary,
+            Widget child,
+          ) =>
+              FadeTransition(opacity: animation, child: child),
+        );
+}
+
+/// The product name, shown on the left of the top bar.
+class FoxWordmark extends StatelessWidget {
+  const FoxWordmark({super.key, this.name = 'TAP DECK'});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Text(
+        name.toUpperCase(),
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.fade,
+        style: const TextStyle(
+          color: FoxColors.text,
+          fontFamily: FoxText.sans,
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 3.2,
+        ),
+      ),
+    );
+  }
+}
+
+/// Page frame: top bar, scrolling body, optional fixed footer.
+class FoxPage extends StatelessWidget {
+  const FoxPage({super.key, required this.top, required this.body, this.footer});
+
+  final Widget top;
+  final Widget body;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget? bottom = footer;
+    return Scaffold(
+      backgroundColor: FoxColors.bg,
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            // The reading column on a wide screen (fox-measure).
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                top,
+                Expanded(child: body),
+                if (bottom != null) const Hairline(),
+                if (bottom != null) bottom,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Numbered list row: "01  Sub-GHz                →".
+class IndexRow extends StatelessWidget {
+  const IndexRow({
+    super.key,
+    required this.index,
+    required this.title,
+    this.detail,
+    this.trailing = '→',
+    this.onTap,
+  });
+
+  final int index;
+  final String title;
+  final String? detail;
+  final String trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? sub = detail;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: FoxSpace.page, vertical: FoxSpace.rowV),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: <Widget>[
+            SizedBox(width: 44, child: FoxLabel(index.toString().padLeft(2, '0'))),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(title, style: FoxText.row, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  if (sub != null) const SizedBox(height: 4),
+                  if (sub != null) FoxLabel(sub),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(trailing, style: FoxText.row.copyWith(color: onTap == null ? FoxColors.faint : FoxColors.muted)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Rectangular button with an uppercase label. [filled] is the primary action.
+class FoxButton extends StatelessWidget {
+  const FoxButton({super.key, required this.label, required this.onPressed, this.filled = false});
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool enabled = onPressed != null;
+    final Color edge = enabled ? FoxColors.text : FoxColors.faint;
+    return Material(
+      color: filled && enabled ? FoxColors.text : Colors.transparent,
+      shape: RoundedRectangleBorder(side: BorderSide(color: edge, width: 1), borderRadius: BorderRadius.zero),
+      child: InkWell(
+        onTap: onPressed,
+        child: Container(
+          height: 48,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: FoxLabel(label, color: filled && enabled ? FoxColors.bg : edge),
+        ),
+      ),
+    );
+  }
+}
+
+/// A message strip for errors, shown above the footer.
+class AlertStrip extends StatelessWidget {
+  const AlertStrip({super.key, required this.message, this.onDismiss});
+
+  final String message;
+  final VoidCallback? onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onDismiss,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: FoxSpace.page, vertical: 12),
+        decoration: const BoxDecoration(border: Border(top: BorderSide(color: FoxColors.alert, width: 1))),
+        child: Text(message, style: FoxText.body.copyWith(color: FoxColors.alert)),
+      ),
+    );
+  }
+}
+
+/// Section label: an uppercase legend sitting 10 above a full-width rule.
+class SectionLabel extends StatelessWidget {
+  const SectionLabel(this.text, {super.key, this.trailing});
+
+  final String text;
+  final String? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? end = trailing;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(FoxSpace.page, 0, FoxSpace.page, 10),
+          child: Row(
+            children: <Widget>[
+              Expanded(child: FoxLabel(text)),
+              if (end != null) FoxLabel(end),
+            ],
+          ),
+        ),
+        const Hairline(),
+      ],
+    );
+  }
+}
+
+/// Text input with no box: mono at 20 over an underline that turns to the text colour
+/// when focused.
+class FoxField extends StatelessWidget {
+  const FoxField({
+    super.key,
+    required this.controller,
+    this.hint = '',
+    this.obscure = false,
+    this.maxLines = 1,
+    this.small = false,
+    this.onSubmitted,
+    this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final bool obscure;
+  final int? maxLines;
+  final bool small;
+  final ValueChanged<String>? onSubmitted;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextStyle style = FoxText.mono.copyWith(fontSize: small ? 14 : 20);
+    return TextField(
+      controller: controller,
+      obscureText: obscure,
+      maxLines: obscure ? 1 : maxLines,
+      autocorrect: false,
+      enableSuggestions: false,
+      style: style,
+      cursorColor: FoxColors.text,
+      cursorWidth: 1,
+      onSubmitted: onSubmitted,
+      onChanged: onChanged,
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: hint,
+        hintStyle: style.copyWith(color: FoxColors.faint),
+        contentPadding: const EdgeInsets.only(bottom: 12),
+        enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: FoxColors.line, width: 1)),
+        focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: FoxColors.text, width: 1)),
+      ),
+    );
+  }
+}
+
+/// The one headline of a screen.
+class Headline extends StatelessWidget {
+  const Headline(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(FoxSpace.page, 40, FoxSpace.page, 36),
+      child: Text(text, style: FoxText.display),
+    );
+  }
+}
+
+/// Body sentence inside the page margin.
+class BodyText extends StatelessWidget {
+  const BodyText(this.text, {super.key, this.color = FoxColors.muted});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(FoxSpace.page, 0, FoxSpace.page, 24),
+      child: Text(text, style: FoxText.body.copyWith(color: color)),
+    );
+  }
+}
+
+/// A row of equal-width buttons, 12 apart, for the foot of a screen.
+class ActionBar extends StatelessWidget {
+  const ActionBar({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<Widget> row = <Widget>[];
+    for (int i = 0; i < children.length; i++) {
+      if (i > 0) {
+        row.add(const SizedBox(width: 12));
+      }
+      row.add(Expanded(child: children[i]));
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: FoxSpace.page, vertical: FoxSpace.rowV),
+      child: Row(children: row),
+    );
+  }
+}
