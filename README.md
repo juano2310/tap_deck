@@ -1,0 +1,306 @@
+# Tap Deck
+
+Tap an NFC card and the album starts on Sonos. Leave the card on the ledge while it plays.
+The screen shows the cover, the track and the artist, with Previous, Pause or Play, and Next
+along the foot.
+
+![The device](docs/img/hero.png)
+
+The case is a soft wedge meant to sit next to a speaker. One 14 mm radius is used for every
+big curve: the four upright corners, the two top corners, and the top rolling over into the
+back, so the face reads as a rounded rectangle with four matching corners. No screw shows from
+the front, the top or the back. Print it in one matte colour, black or white.
+
+![In white](docs/img/hero_white.png)
+
+## How it works
+
+Each card holds one thing: the album's share link, stored as a standard NFC link record. The
+link itself says which service it is (Spotify, Apple Music, Tidal or Deezer) and which album.
+Tapping the same card on a phone opens the album in that service's app.
+
+The ESP32 talks to the speakers directly on the home network, on the same local interface the
+Sonos apps and Home Assistant use. There is no server, no cloud and no account in between. On a
+tap it reads the link, replaces the room's queue with the album and presses play, which takes
+about a second before the speaker starts buffering.
+
+The music service has to be added in the Sonos app already. The device asks the speaker to
+play from the account that is there.
+
+## What is in this folder
+
+    case/        Parametric case (CadQuery), print files (STL, STEP), UV artwork for the face
+    firmware/    ESP32 firmware, a ready-built image, and a host harness that tests it on a PC
+    app/         Flutter app: makes the card artwork, programs cards, sets the device up
+    assets/      Fonts (Inter, JetBrains Mono, both OFL) and the made-up demo album
+    docs/img/    Renders and screen images
+
+## Parts
+
+| Qty | Part | Notes |
+|---|---|---|
+| 1 | NiceMCU-32S-DEV_2.8IPS | The board you have |
+| 1 | PN532 NFC module V3 or V4 | The red 42.7 x 40.4 mm board. Set its switches to I2C: 1 on, 2 off |
+| 1 | 4-wire cable, 1.25 mm pitch plug | For the board's I2C connector. The maker's manual lists a 20 cm one in the kit, your listing does not, so you may need to buy a pack |
+| 1 | USB-C ribbon extension: 90-degree plug to female "Type-C 3.1 Through" socket | The one used on Open Clock. 5 to 15 cm of ribbon; 5 or 10 cm is the easy choice |
+| - | NTAG215 cards, credit-card size | NTAG213 and 216 also work. White for a printed background, black for a clear one |
+| 2 | M3 x 12 countersunk screw | Face plate, up through the base |
+| 11 | M3 x 6 pan-head screw | 4 display board, 4 reader clips, 2 card ledge, 1 socket clamp |
+| 4 | Clear silicone push-in feet, 5 mm size | 8.5 mm head, 3 mm thick, 7.5 mm barbed stem. The same ones as on the screw dispenser |
+| 2 | 4.7 k resistor | Only if the reader is not found: SDA and SCL to 3V3 |
+
+## Wiring
+
+One cable, from the board's connector marked I2C to the PN532's 4-pin row.
+
+| Board I2C connector | PN532 |
+|---|---|
+| 3V3 | VCC |
+| IO21 | SDA |
+| IO22 | SCL |
+| GND | GND |
+
+The touch screen uses the board's other I2C bus, so the two never share wires. The board's
+I2C connector is on its left edge seen from the front; the cable runs behind the board to the
+reader on the right.
+
+## Printing
+
+### Bambu Lab H2D project files
+
+`case/out/3mf/` has three Bambu Studio projects, one per plate. Open one, pick your filament,
+slice and print. Each opens with the stock presets **Bambu Lab H2D 0.4 nozzle** and
+**Bambu PLA Matte @BBL H2D**, on the textured PEI plate, with the parts already in their
+printing position and no supports.
+
+| File | What | Process | Changed from stock | Estimate |
+|---|---|---|---|---|
+| `tapdeck-body.3mf` | Body | 0.16mm Standard @BBL H2D | 4 wall loops, seam at the back | 3 h 40 min, 166 g |
+| `tapdeck-face-plate-ledge-clips.3mf` | Face plate, card ledge, 6 clips | 0.20mm Standard @BBL H2D | 4 wall loops, 7 bottom and 8 top layers | 1 h 25 min, 63 g |
+| `tapdeck-usb-socket-test.3mf` | USB socket test piece, optional | 0.16mm Standard @BBL H2D | 4 wall loops, seam at the back | 23 min, 8 g |
+
+Why those changes: four wall loops make the screw posts and bosses solid, which is what the M3
+screws bite into. The finer 0.16 mm layers are for the body's rounded top and corners. Seven
+bottom and eight top layers make the 3 mm face plate solid right through. The test piece uses
+the body's settings so its fit is the body's fit.
+
+The files were written by Bambu Studio 2.9.2 (its command line), from the STL files next to
+them, by `print/build_3mf.py`. That script also opens each finished file again, compares every
+preset value in it with Bambu's own H2D presets, slices it, and reads the sliced toolpaths: no
+printed line may run 14 mm or more with nothing under it. The estimates above are from that
+slice. An older Bambu Studio will say the file comes from a newer version.
+
+![Map of the printed parts](docs/img/parts.png)
+
+### The top of the opening
+
+The body prints standing up, so the frame above the opening hangs over the hollow. The first
+body printed (25 December 2026) failed there: the ledge under the plate's top edge and the lip
+its tongue hooked under both started in mid-air along the whole top, 124 and 110 mm long, and
+came out as loose strands. Bambu Studio gave no warning, because it calls such a line an outer
+wall, not an overhang.
+
+Two changes fix it, and a body from before them does not fit a plate from after:
+
+- Inside, a roof now runs from the back wall up to the top edge of the opening at 45 degrees,
+  so the frame is printed on top of plastic all the way.
+- The plate's long tongue is now nine teeth, 6 mm wide and 12 mm apart, each in its own pocket.
+  Between pockets the lip is solid. Over a pocket it bridges 7 mm.
+
+![Section through the top of the body](docs/img/top.png)
+
+Two checks now guard this. `case/printcheck.py` goes through each STL layer by layer and fails
+on any layer that starts in mid-air or bridges more than 12 mm; `case.py` runs it on every
+part. `print/build_3mf.py` does the same on Bambu Studio's own toolpaths. Both report the
+failed body's two lines when run on it, and pass the new parts.
+
+| File | Orientation | Notes |
+|---|---|---|
+| `case/out/body.stl` | Standing on its base | No supports. 152 x 97 x 109 mm |
+| `case/out/face_plate.stl` | Front face on the bed | No supports. This is the UV-printed part. 145 x 122 x 20 mm with its two screw blocks |
+| `case/out/card_rail.stl` | Front face on the bed | Fitted after UV printing |
+| `case/out/clip.stl` | Flat, print 6 | 4 hold the reader, 2 back the ledge screws |
+| `case/out/usb_socket_test.stl` | As it is | Optional. A 29 x 28 x 19 mm piece of the body around the USB-C socket, to try the socket and its clamp screw before printing the body |
+
+The base has four 5.0 mm holes for the push-in feet. Each stem goes through the base, which is
+3 mm thick there, and its barbs catch on the inside. If your printer makes the holes tight or
+loose, change `FOOT_HOLE` at the top of `case/case.py` and rebuild.
+
+Matte PLA or PETG in black or white suits the shape best. Body, plate and ledge should be the
+same filament.
+
+### UV printing the face plate
+
+The face plate is flat on purpose, and its graphics are UV printed. The artwork is in
+`case/out/uv/`, all at true size: the page is the plate's outline, 145.2 x 120 mm, seen from
+the front.
+
+![The artwork with the plate's outline, window and ledge over it](docs/img/uv.png)
+
+What is on it: a label over the screen, the name under it, and the card zone drawn like the NFC
+area on the Fox One case. Corner marks frame the place a card rests, the reader's antenna is a
+faint ghost where it really sits behind the plate, an album card is the mark in the middle of
+it, and three arrows run down to the ledge. A resting card covers everything but the corner
+marks and the label. The label capitals are 3.1 mm tall and the name's are 4.1 mm.
+
+| File | Use |
+|---|---|
+| `face_plate_uv_print.svg` | The file to print on a black plate: one page holding one image, 1200 dpi |
+| `face_plate_uv.pdf` | The same page as a PDF |
+| `face_plate_uv_color.png` | The same image on its own. Its dpi tag gives the true size |
+| `face_plate_uv_white_ink.png` | White-ink layer, for printers that cannot make their own |
+| `face_plate_uv_vector.svg` | The same artwork as filled shapes, for editing only |
+| `face_plate_uv_guide.svg` | The artwork with the plate's outline, window and holes over it, to check on screen |
+| `face_plate_uv_white_plate_*` | The same set in dark ink, for a white plate |
+
+Print the one-image file, not the vector one. On the Fox One case, xTool Studio laid no white
+ink under vector shapes, so the white text printed as nothing and the greys came out dark. The
+image gets the white layer. On the xTool Studio side it is the same routine as for that case:
+import `face_plate_uv_print.svg`, check it is 145.2 x 120 mm, ink mode White + Color with at
+least two white layers on black plastic, and make sure the white covers the grey labels and
+the faint antenna lines as well as the white text.
+
+Two practical points. A smooth build plate gives the sharpest small lettering; the 3MF project
+is set to the textured plate, so change it there if you have a smooth one. And the plate does
+not lie flat on its back: the two screw blocks stand 17 mm proud, so it needs something under
+it to sit level on the UV printer's bed. Print the plate before the ledge goes on.
+
+Everything is driven by the numbers at the top of `case/case.py`. Run `python case.py` to
+rebuild the files; it also runs the fit checks and stops if two parts collide.
+
+## Assembly
+
+1. Solder the four wires to the PN532 and set its switches to I2C.
+2. Screw the display board to the four posts on the back of the face plate, USB-C at the
+   bottom, with four M3 x 6. The glass sits in the shallow pocket behind the window.
+3. Drop the PN532 between the four corner guides, parts facing you, and turn a clip over each
+   edge you can reach. Plug the cable into the board's I2C connector.
+4. After UV printing, push the card ledge's two pegs through the plate from the front and fix
+   each from behind with a clip and an M3 x 6.
+5. Push the socket end of the USB-C ribbon into the tunnel at the back of the body, from the
+   inside, until its face is level with the back. Pinch it with one M3 x 6 up through the
+   hole in the base. Stop when the socket no longer slides; the screw head ends up inside its
+   recess.
+6. Plug the 90-degree end into the board so the head stands off the back of the board, and let
+   the ribbon arch up behind it.
+7. Hold the face plate about 10 degrees open, slide its top edge up under the top of the
+   frame, then close it like a lid. The nine teeth along the plate's top edge are now hooked
+   under the frame.
+8. Turn the device over and fix the plate with two M3 x 12 countersunk through the two holes
+   near the front of the base. They thread into the blocks on the back of the plate. Snug is
+   enough.
+9. Push the four feet into the holes in the base until the heads sit flat. The case then
+   stands 3 mm off the desk.
+
+![The plate going in](docs/img/fit.png)
+
+![Underside: four feet, two plate screws at the front, the socket clamp screw at the back](docs/img/under.png)
+
+![Back of the face plate](docs/img/inside.png)
+
+### The USB-C socket
+
+The socket sits low at the back, 12 mm above the desk and straight behind the board's own
+port, so the ribbon stays flat and needs no twist. The clamp screw is reached from underneath,
+so the socket can be moved in or out later without opening the case.
+
+![Section through the case at the socket, and the back](docs/img/usb.png)
+
+The sizes are the ones the Open Clock case was drawn with: a socket barrel 12.5 x 6.8 mm
+across with 0.35 mm of room each side, and a plug head up to 11 mm wide that reaches 6.5 mm
+out of the port and stands 20 mm off the board. If your caliper says otherwise, change
+`COUPLER_W`, `COUPLER_H` and `PLUG_HEAD` at the top of `case/case.py`. `SOCKET_X` moves the
+socket sideways (`BODY_W / 2` centres it, at the cost of a twist in the ribbon).
+
+| Ribbon | How it lies | Room to the board |
+|---|---|---|
+| 5 cm | A low arch behind the plug, 22 mm high | 15 mm |
+| 10 cm | An arch 49 mm high | 4 mm |
+| 15 cm | An arch 67 mm high, leaning back | 9 mm |
+| 20 cm or more | Does not fit as one arch. Fold it once | - |
+
+The clamp screw sits 10 mm in from the back face, so the barrel has to be at least 12 mm long.
+
+## Firmware
+
+A ready-built image is in `firmware/build`. With the board on USB (PowerShell):
+
+    powershell -ExecutionPolicy Bypass -File firmware\flash.ps1
+
+The script finds esptool (Arduino's copy, or Python's, which it installs if missing), finds the
+board's COM port, and writes the image. Add `-Port COM5` to name the port or `-DryRun` to see
+the command only. By hand it is:
+
+    py -m pip install esptool
+    py -m esptool --chip esp32 --port COM5 --baud 460800 write_flash 0x0 firmware\build\tapdeck-0.1.0-full-4MB.bin
+
+To build it yourself, open `firmware/tapdeck/tapdeck.ino` in Arduino IDE 2 with the esp32
+core 3.3.13, board "ESP32 Dev Module", partition scheme "Minimal SPIFFS (1.9MB APP with OTA)".
+No extra libraries are needed. Or with arduino-cli:
+
+    arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=min_spiffs firmware\tapdeck
+    arduino-cli upload -p COM5 --fqbn esp32:esp32:esp32:PartitionScheme=min_spiffs firmware\tapdeck
+
+`firmware/platformio.ini` is there for PlatformIO, but that route has not been built.
+
+The serial port at 115200 baud logs what the device does: joining Wi-Fi, rooms found, each
+card read, each play request and its result.
+
+### First start
+
+With no Wi-Fi saved the device opens the network **TapDeck-Setup** and shows the page address
+on its screen. Join it, open http://192.168.4.1, enter the home network and it restarts. It
+then finds the speakers; with one room it picks it, with several it shows "No room" and the
+Room row on the screen opens the list. After that it is reachable at http://tapdeck.local and
+at the address on its screen.
+
+### Screens
+
+![Screens](docs/img/screens.png)
+
+These images are drawn by the firmware's own drawing code, compiled for the PC.
+
+### If something is off
+
+| What you see | Change |
+|---|---|
+| Blue dots look orange, covers have wrong colours | `LCD_BGR` to 1 in `config.h` |
+| "No reader" on the idle screen | Check the PN532 switches and wiring; add the two 4.7 k pull-ups |
+| "The speaker refused it." | Add the service in the Sonos app; check the album is available in your country |
+| The cover stays a grey square with the album name | That cover is a progressive JPEG or a PNG, which the small decoder cannot read |
+
+## The app
+
+See `app/README.md`. It makes the card artwork from the album link and programs the card.
+
+![Card artwork](docs/img/cards.png)
+
+## What has been checked, and what has not
+
+Checked here: the case parts do not collide with each other, the board, the reader, the USB-C
+plug head, its socket or a 5, 10 or 15 cm ribbon; the plate can be slid and hinged into the
+frame without touching it on the way; every layer of every part is held by the one below or
+bridges 12 mm at most, in the STL and in Bambu Studio's toolpaths; and the print meshes are
+closed. The firmware compiles for the ESP32
+with no warnings (61 % of the program space, 76 KB of static RAM). The text it sends to the
+speaker for a share link matches the SoCo library byte for byte for Spotify, Apple Music, Tidal
+and Deezer. The cover decoder, the card data format, the room list reader and every screen
+were run on a PC (`sh firmware/host/run_tests.sh`).
+
+Not checked: nothing has run on the real board, reader or a speaker. `flash.ps1` was run in
+PowerShell 7 on Linux with pretend COM ports, not on Windows. The app has not been
+compiled. The position of the display glass on its board (7.7 mm from the top edge) was
+measured from photos and can be off by 0.7 mm; the window leaves 0.5 mm of slack. Measure the
+board's mounting holes (3.70 and 4.08 mm from the edges in the maker's drawing) before
+printing the full plate. The body has been printed once, in its first form, and failed at the top
+of the opening (see Printing); the new form has not been printed. Nor has the hidden plate
+fixing: the teeth have about 0.3 mm of free lift before they catch, and the frame around the plate is thin at its very top
+edge (1 mm of flat left after the rounding). The USB-C socket and plug sizes are the estimates from the Open
+Clock model, taken from photos there; `usb_socket_test.stl` is the quick way to confirm them.
+
+## Sources
+
+- Board pins and drawings: https://github.com/NiceMCU-01/NiceMCU-32S-DEV_2.8IPS
+- Sonos share-link formats: https://github.com/SoCo/SoCo (soco/plugins/sharelink.py)
+- JPEG decoder: TJpgDec by ChaN, in `firmware/tapdeck/tjpgd.c`
+- Style: the Fox One design system and the Fox One app's theme and widgets

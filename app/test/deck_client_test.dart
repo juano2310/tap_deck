@@ -1,0 +1,38 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:tap_deck/services/deck_client.dart';
+
+void main() {
+  test('addresses are cleaned', () {
+    expect(DeckClient.cleanHost(' http://tapdeck.local/ '), 'tapdeck.local');
+    expect(DeckClient.cleanHost('192.168.1.57'), '192.168.1.57');
+  });
+
+  test('status is read and errors carry the device message', () async {
+    final MockClient mock = MockClient((http.Request request) async {
+      if (request.url.path == '/api/status') {
+        return http.Response(
+          '{"version":"0.1.0","ip":"192.168.1.57","wifi":{"ap":false,"ssid":"home","rssi":-50},"reader":true,"speakers":true,'
+          '"room":{"uuid":"RINCON_1","name":"Living Room"},"state":"playing",'
+          '"track":{"title":"Glass Harbor","artist":"Low Tide Motel","album":"Paper Rivers","position":3,"duration":221},'
+          '"card":{"present":true,"uid":"04 A2","link":"x"},"write":{"state":"idle","message":"","link":""}}',
+          200,
+        );
+      }
+      expect(request.method, 'POST');
+      expect(request.bodyFields['url'], 'nope');
+      return http.Response('{"error":"That is not a link the speakers can play."}', 400);
+    });
+    final DeckClient client = DeckClient('tapdeck.local', client: mock);
+    final DeckStatus status = await client.status();
+    expect(status.roomName, 'Living Room');
+    expect(status.playState, 'playing');
+    expect(status.title, 'Glass Harbor');
+    expect(status.cardPresent, isTrue);
+    expect(
+      () => client.armWrite('nope'),
+      throwsA(isA<DeckException>().having((DeckException e) => e.message, 'message', contains('not a link'))),
+    );
+  });
+}
