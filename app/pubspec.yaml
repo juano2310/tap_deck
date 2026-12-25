@@ -1,0 +1,48 @@
+name: tap_deck
+description: Makes and programs the album cards for the Tap Deck, and sets the device up.
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.11.4 <4.0.0"
+  flutter: ">=3.38.1"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Album lookups and the device's HTTP API.
+  http: ^1.2.0
+  # Saved cards and the device address.
+  shared_preferences: ^2.5.3
+  # Writes cards with the phone's own NFC (Android, iOS). The web build never loads it.
+  nfc_manager: ^4.4.0
+  # Hands the card artwork to the share sheet; in a browser it downloads the files.
+  share_plus: ^13.3.1
+  # Browser only: the Apple lookup has to be loaded as a script there.
+  web: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    # Optional service logos (spotify.png, apple_music.png). See assets/brands/README.md.
+    - assets/brands/
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.otf
+          weight: 400
+        - asset: assets/fonts/Inter-Medium.otf
+          weight: 500
+        - asset: assets/fonts/Inter-Bold.otf
+          weight: 700
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/JetBrainsMono-Medium.ttf
+          weight: 500

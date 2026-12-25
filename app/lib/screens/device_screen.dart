@@ -1,0 +1,219 @@
+import 'package:flutter/material.dart';
+
+import '../app_controller.dart';
+import '../services/deck_client.dart';
+import '../theme/fox_theme.dart';
+import '../widgets/fox_widgets.dart';
+
+/// The device: where it is, what it is playing, which room it plays in, and its Wi-Fi.
+class DeviceScreen extends StatefulWidget {
+  const DeviceScreen({super.key, required this.controller});
+
+  final AppController controller;
+
+  @override
+  State<DeviceScreen> createState() => _DeviceScreenState();
+}
+
+class _DeviceScreenState extends State<DeviceScreen> {
+  late final TextEditingController _host = TextEditingController(text: widget.controller.host);
+  final TextEditingController _ssid = TextEditingController();
+  final TextEditingController _pass = TextEditingController();
+  List<DeckRoom> _rooms = <DeckRoom>[];
+  String? _error;
+  String? _note;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRooms();
+  }
+
+  @override
+  void dispose() {
+    _host.dispose();
+    _ssid.dispose();
+    _pass.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<void> Function() action, {String? note}) async {
+    setState(() {
+      _error = null;
+      _note = null;
+    });
+    try {
+      await action();
+      if (mounted && note != null) {
+        setState(() => _note = note);
+      }
+    } on DeckException catch (e) {
+      if (mounted) {
+        setState(() => _error = e.message);
+      }
+    }
+  }
+
+  Future<void> _loadRooms() async {
+    try {
+      final List<DeckRoom> rooms = await widget.controller.client.rooms();
+      if (mounted) {
+        setState(() => _rooms = rooms);
+      }
+    } on DeckException catch (_) {
+      // Shown as "offline" by the status tag.
+    }
+  }
+
+  Future<void> _connect() async {
+    await widget.controller.setHost(_host.text);
+    await _loadRooms();
+  }
+
+  Future<void> _pick(DeckRoom room) async {
+    await _run(() => widget.controller.client.selectRoom(room.uuid));
+    await widget.controller.refreshDeck();
+    await _loadRooms();
+  }
+
+  Widget _value(String name, String value) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(FoxSpace.page, 12, FoxSpace.page, 0),
+      child: Row(
+        children: <Widget>[
+          SizedBox(width: 110, child: FoxLabel(name)),
+          Expanded(child: Text(value, style: FoxText.mono, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (BuildContext context, Widget? child) {
+        final DeckStatus? deck = widget.controller.deck;
+        final String? error = _error ?? (deck == null ? widget.controller.deckError : null);
+        final String? note = _note;
+        final DeckClient client = widget.controller.client;
+
+        final List<Widget> rows = <Widget>[
+          Headline(deck == null ? 'Tap Deck.' : (deck.setupMode ? 'Join Wi-Fi.' : 'Tap Deck.')),
+          const SectionLabel('Address'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(FoxSpace.page, 18, FoxSpace.page, 18),
+            child: FoxField(controller: _host, hint: 'tapdeck.local', onSubmitted: (String v) => _connect()),
+          ),
+          ActionBar(children: <Widget>[FoxButton(label: 'Connect', onPressed: _connect)]),
+        ];
+
+        if (deck != null) {
+          rows.addAll(<Widget>[
+            const SizedBox(height: 14),
+            const SectionLabel('Device'),
+            _value('Firmware', deck.version),
+            _value('Address', deck.ip.isEmpty ? '192.168.4.1' : deck.ip),
+            _value('Network', deck.setupMode ? 'Setup network' : deck.network),
+            _value('Card reader', deck.readerFound ? 'Found' : 'Not answering'),
+            _value('Speakers', deck.speakersFound ? 'Found' : 'None found yet'),
+            const SizedBox(height: 32),
+          ]);
+
+          if (!deck.setupMode) {
+            final bool playing = deck.playState == 'playing';
+            rows.addAll(<Widget>[
+              SectionLabel('Now playing', trailing: deck.playState),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(FoxSpace.page, 18, FoxSpace.page, 0),
+                child: Text(deck.title.isEmpty ? 'Nothing playing' : deck.title, style: FoxText.row, maxLines: 2),
+              ),
+              if (deck.artist.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(FoxSpace.page, 4, FoxSpace.page, 0),
+                  child: FoxLabel(deck.artist),
+                ),
+              ActionBar(children: <Widget>[
+                FoxButton(label: 'Previous', onPressed: () => _run(() => client.transport('previous'))),
+                FoxButton(
+                  label: playing ? 'Pause' : 'Play',
+                  onPressed: () => _run(() => client.transport(playing ? 'pause' : 'play')),
+                ),
+                FoxButton(label: 'Next', onPressed: () => _run(() => client.transport('next'))),
+              ]),
+              const SizedBox(height: 14),
+              const SectionLabel('Room'),
+            ]);
+            if (_rooms.isEmpty) {
+              rows.add(const Padding(
+                padding: EdgeInsets.only(top: FoxSpace.rowV),
+                child: BodyText('No speakers found yet.'),
+              ));
+            }
+            for (int i = 0; i < _rooms.length; i++) {
+              final DeckRoom room = _rooms[i];
+              rows.add(IndexRow(
+                index: i + 1,
+                title: room.name,
+                detail: room.selected ? 'Plays here' : null,
+                trailing: room.selected ? '\u2022' : '\u2192',
+                onTap: () => _pick(room),
+              ));
+              rows.add(const Hairline());
+            }
+            rows.add(const SizedBox(height: 32));
+          }
+
+          rows.addAll(<Widget>[
+            const SectionLabel('Wi-Fi'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(FoxSpace.page, 18, FoxSpace.page, 18),
+              child: FoxField(controller: _ssid, hint: 'Network name'),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(FoxSpace.page, 0, FoxSpace.page, 18),
+              child: FoxField(controller: _pass, hint: 'Password', obscure: true),
+            ),
+            ActionBar(children: <Widget>[
+              FoxButton(
+                label: 'Join',
+                onPressed: () => _run(
+                  () => client.joinWifi(_ssid.text.trim(), _pass.text),
+                  note: 'Saved. The device restarts and joins the network.',
+                ),
+              ),
+            ]),
+          ]);
+        } else {
+          rows.add(const BodyText(
+            'The address is on the device\u2019s screen. A new device opens the network TapDeck-Setup: join it, then connect to 192.168.4.1.',
+          ));
+        }
+
+        if (note != null) {
+          rows.add(BodyText(note));
+        }
+        if (error != null) {
+          rows.add(AlertStrip(message: error, onDismiss: () => setState(() => _error = null)));
+        }
+
+        return FoxPage(
+          top: FoxTopBar(
+            left: Align(
+              alignment: Alignment.centerLeft,
+              child: FoxTextAction(label: 'Back', onTap: () => Navigator.of(context).pop()),
+            ),
+            right: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: StatusTag(
+                label: deck == null ? 'Offline' : (deck.setupMode ? 'Setup' : 'Linked'),
+                color: deck == null ? FoxColors.faint : (deck.setupMode ? FoxColors.alert : FoxColors.ok),
+              ),
+            ),
+          ),
+          body: ListView(children: rows),
+        );
+      },
+    );
+  }
+}
