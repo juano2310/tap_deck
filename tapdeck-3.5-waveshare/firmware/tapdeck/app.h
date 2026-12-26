@@ -17,12 +17,17 @@ struct Cmd {
 
 struct State {
   bool apMode = false, wifiUp = false, nfcOk = false, sonosSeen = false;
+  uint32_t wifiLostAt = 0;         // when it was last lost; 0 before the first time it was joined
   std::string ip, ssid;
   std::vector<sonos::Room> rooms;
   std::string roomUuid, roomName;
   // now playing
   bool trackValid = false;
   sonos::Track track;
+  uint32_t trackAt = 0;            // when the speaker gave track.position
+  // the last try at the album cover, for the status the app and a browser can read
+  std::string coverFrom;           // "speaker", or the name of the picture server
+  int coverHttp = 0, coverDecode = 0, coverMs = 0;   // HTTP status, the decoder's code (0 = drawn), time taken
   int transport = 0;               // 0 stopped, 1 playing, 2 paused, 3 changing
   uint32_t loadingUntil = 0;
   // card on the pad

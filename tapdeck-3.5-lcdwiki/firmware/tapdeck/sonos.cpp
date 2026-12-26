@@ -44,16 +44,6 @@ int soap(const std::string& ip, const char* path, const char* service, const cha
   return status;
 }
 
-std::string urlEncode(const std::string& s) {
-  static const char* hex = "0123456789abcdef";
-  std::string o;
-  for (unsigned char c : s) {
-    if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') o += (char)c;
-    else { o += '%'; o += hex[c >> 4]; o += hex[c & 15]; }
-  }
-  return o;
-}
-
 }  // namespace
 
 bool discover(std::string& ip) {
@@ -100,50 +90,152 @@ bool rooms(const std::string& ip, std::vector<Room>& out) {
 
 namespace {
 
-int transport(const std::string& ip, Http& h) {
+int transport(const std::string& ip) {
   std::string reply, state;
-  if (soap(ip, AVT_PATH, AVT, "GetTransportInfo", INSTANCE, &reply, 2000, &h) != 200) return -1;
+  if (soap(ip, AVT_PATH, AVT, "GetTransportInfo", INSTANCE, &reply, 2000) != 200) return -1;
   if (!text::xmlTag(reply, "CurrentTransportState", state)) return -1;
-  if (state == "PLAYING") return 1;
-  if (state == "PAUSED_PLAYBACK") return 2;
-  if (state == "TRANSITIONING") return 3;
-  return 0;
+  int s = transportState(state);
+  return s < 0 ? 0 : s;
 }
 
-bool nowPlaying(const std::string& ip, Track& t, Http& h) {
+bool nowPlaying(const std::string& ip, Track& t) {
   std::string reply, v, meta, uri;
-  if (soap(ip, AVT_PATH, AVT, "GetPositionInfo", INSTANCE, &reply, 8000, &h) != 200) return false;
+  if (soap(ip, AVT_PATH, AVT, "GetPositionInfo", INSTANCE, &reply, 8000) != 200) return false;
   t = Track();
   if (text::xmlTag(reply, "Track", v)) t.number = atoi(v.c_str());
   if (text::xmlTag(reply, "TrackDuration", v)) { int s = text::hmsToSeconds(v); if (s > 0) t.duration = s; }
   if (text::xmlTag(reply, "RelTime", v)) { int s = text::hmsToSeconds(v); if (s > 0) t.position = s; }
   if (text::xmlTag(reply, "TrackURI", v)) uri = text::xmlUnescape(v);
-  if (text::xmlTag(reply, "TrackMetaData", meta)) {
-    meta = text::xmlUnescape(meta);
-    if (text::xmlTag(meta, "dc:title", v)) t.title = text::xmlUnescape(v);
-    if (text::xmlTag(meta, "dc:creator", v)) t.artist = text::xmlUnescape(v);
-    if (text::xmlTag(meta, "upnp:album", v)) t.album = text::xmlUnescape(v);
-    if (text::xmlTag(meta, "upnp:albumArtURI", v)) t.artPath = text::xmlUnescape(v);
-    if (t.title.empty() && text::xmlTag(meta, "r:streamContent", v)) t.title = text::xmlUnescape(v);
-  }
-  // Covers hosted elsewhere (https) are fetched through the speaker instead.
-  if (t.artPath.empty() || t.artPath[0] != '/') {
-    t.artPath = uri.empty() ? std::string() : "/getaa?s=1&u=" + urlEncode(uri);
-  }
+  if (text::xmlTag(reply, "TrackMetaData", meta)) meta = text::xmlUnescape(meta);
+  readTrack(meta, uri, t);
   return true;
 }
 
 }  // namespace
 
-int status(const std::string& ip, Track& t) {
-  // One connection, kept open from one call to the next: the speaker is asked every second or
-  // two, and a new connection each time is a lot of traffic for nothing. Only the network task
-  // calls this.
-  static Http h;
-  h.keepOpen(true);
-  int state = transport(ip, h);
-  if (state < 0 || !nowPlaying(ip, t, h)) { h.close(); return -1; }
+bool group(const std::string& ip, std::string& id) {
+  std::string reply;
+  return soap(ip, "/ZoneGroupTopology/Control", "ZoneGroupTopology", "GetZoneGroupAttributes", "", &reply, 2000) == 200 &&
+         text::xmlTag(reply, "CurrentZoneGroupID", id) && !id.empty();
+}
+
+int status(const std::string& ip, Track& t, bool ask) {
+  // The last answer. Only the network task calls this. A speaker closes the connection after
+  // every reply, whatever it is asked, so each request is a new one: the fewer the better.
+  static std::string lastIp;
+  static int lastState = -1, lastPosition = -1;
+  int state = -1;
+  if (nowPlaying(ip, t)) {
+    bool goesOn = lastState == 1 && ip == lastIp && t.position != lastPosition;
+    state = goesOn && !ask ? 1 : transport(ip);
+  }
+  lastIp = ip;
+  lastState = state;
+  lastPosition = t.position;
   return state;
+}
+
+namespace {
+
+const char* EVENTS = "/MediaRenderer/AVTransport/Event";
+const uint16_t EVENT_PORT = 3400;            // where the speaker sends them
+WiFiServer listener(EVENT_PORT, 3);
+std::string eventIp, eventMe, eventId;       // who is subscribed to, from which address, under which name
+uint32_t eventAt = 0, eventNext = 0;         // when it was last confirmed; when to try again
+uint32_t eventWait = 2000;
+
+void unsubscribe() {
+  if (eventId.empty()) return;
+  Http h;
+  h.request(eventIp, 1400, "UNSUBSCRIBE", EVENTS, ("SID: " + eventId + "\r\n").c_str(), "", 1500);
+  eventId.clear();
+}
+
+}  // namespace
+
+bool keepEvents(const std::string& ip, const std::string& me) {
+  static bool listening = false;
+  if (ip != eventIp || me != eventMe) {
+    if (me == eventMe) unsubscribe();        // another room. After a change of address the old one ends by itself
+    eventId.clear();
+    eventIp = ip;
+    eventMe = me;
+    eventNext = millis();
+    eventWait = 2000;
+  }
+  bool have = !eventId.empty();
+  if (have && millis() - eventAt < 600000) return true;       // it lasts half an hour: renewed every ten minutes
+  if ((int32_t)(millis() - eventNext) < 0) return have;
+  if (!listening) { listener.begin(); listening = true; }
+  Http h;
+  std::string headers = have ? "SID: " + eventId + "\r\n"
+                             : "CALLBACK: <http://" + me + ":" + std::to_string(EVENT_PORT) + "/event>\r\nNT: upnp:event\r\n";
+  headers += "TIMEOUT: Second-1800\r\n";
+  int status = h.request(ip, 1400, "SUBSCRIBE", EVENTS, headers.c_str(), "", 3000);
+  if (status == 200 && !h.sid().empty()) {
+    eventId = h.sid();
+    eventAt = millis();
+    eventWait = 2000;
+  } else {
+    if (status > 0) eventId.clear();         // the speaker does not know it any more
+    if (eventWait < 60000) eventWait *= 2;
+  }
+  eventNext = millis() + eventWait;
+  Serial.printf("[events] %s: http %d\n", have ? "renewed" : "subscribed", status);
+  return !eventId.empty();
+}
+
+void dropEvents() {
+  eventId.clear();
+  eventNext = millis();
+}
+
+bool eventWaits() { return listener.hasClient(); }
+
+bool nextEvent(Event& e) {
+  WiFiClient c = listener.accept();
+  if (!c) return false;
+  Http h;
+  std::string method = h.receive(c, 1500);
+  if (method != "NOTIFY" || eventId.empty() || h.sid() != eventId) {     // of a room left behind: the speaker stops sending
+    h.answer("412 Precondition Failed");
+    return false;
+  }
+  EventParser p;
+  uint8_t buf[256];
+  size_t n;
+  while ((n = h.read(buf, sizeof(buf))) > 0) p.feed((const char*)buf, n);
+  bool whole = h.complete();
+  h.answer("200 OK");
+  if (whole) e = p.finish();
+  return whole;
+}
+
+bool queue(const std::string& ip, int from, int count, std::vector<Track>& out) {
+  out.clear();
+  std::string args = "<ObjectID>Q:0</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag>"
+                     "<Filter>dc:title,dc:creator,upnp:album,upnp:albumArtURI</Filter><StartingIndex>" +
+                     std::to_string(from) + "</StartingIndex><RequestedCount>" + std::to_string(count) +
+                     "</RequestedCount><SortCriteria></SortCriteria>";
+  std::string list;
+  {
+    std::string reply;
+    if (soap(ip, "/MediaServer/ContentDirectory/Control", "ContentDirectory", "Browse", args, &reply, 6000) != 200) return false;
+    if (!text::xmlTag(reply, "Result", list)) return false;
+  }
+  list = text::xmlUnescape(list);
+  std::string item, uri;
+  for (size_t at = 0; text::xmlTag(list, "item", item, at); ) {
+    if (!text::xmlTag(item, "res", uri)) uri.clear();
+    Track t;
+    readTrack(item, text::xmlUnescape(uri), t);
+    t.number = from + (int)out.size() + 1;
+    out.push_back(t);
+    at = list.find("</item>", at);
+    if (at == std::string::npos) break;
+    at += 7;
+  }
+  return true;
 }
 
 bool command(const std::string& ip, const char* action) {

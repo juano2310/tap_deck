@@ -93,6 +93,30 @@ int hmsToSeconds(const std::string& s) {
   return parts[0] * 3600 + parts[1] * 60 + parts[2];
 }
 
+bool splitUrl(const std::string& url, Url& out) {
+  size_t at;
+  if (url.compare(0, 7, "http://") == 0) { out.secure = false; at = 7; }
+  else if (url.compare(0, 8, "https://") == 0) { out.secure = true; at = 8; }
+  else return false;
+  size_t end = url.find_first_of("/?#", at);
+  std::string host = url.substr(at, end == std::string::npos ? std::string::npos : end - at);
+  out.port = out.secure ? 443 : 80;
+  size_t colon = host.rfind(':');
+  if (colon != std::string::npos) {
+    int port = atoi(host.c_str() + colon + 1);
+    if (port <= 0 || port > 65535) return false;
+    out.port = (uint16_t)port;
+    host.erase(colon);
+  }
+  if (host.empty()) return false;
+  out.host = host;
+  out.path = end == std::string::npos ? std::string("/") : url.substr(end);
+  if (out.path[0] != '/') out.path = "/" + out.path;        // "http://host?x"
+  size_t hash = out.path.find('#');
+  if (hash != std::string::npos) out.path.erase(hash);
+  return true;
+}
+
 std::string urlHost(const std::string& url) {
   size_t p = url.find("://");
   p = (p == std::string::npos) ? 0 : p + 3;

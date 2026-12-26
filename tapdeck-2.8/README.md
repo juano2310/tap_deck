@@ -251,7 +251,43 @@ It needs the library NimBLE-Arduino 2.6.1. Or with arduino-cli:
 `firmware/platformio.ini` is there for PlatformIO, but that route has not been built.
 
 The serial port at 115200 baud logs what the device does: joining Wi-Fi, rooms found, each
-card read, each play request and its result.
+card read, each play request and its result, each event from the speaker and each cover.
+
+### Song changes
+
+The device subscribes to the speaker's own events (UPnP, on port 3400 of the device), so the speaker
+says at once when another song starts or the music stops. Every five seconds the device also asks
+where in the song it is. When no events get through, which some networks cause, it asks every second.
+
+Seven covers are kept ready: the one on the screen, the three before it and the three after it. The
+speaker lists the songs around the current one, and each time the song changes the missing cover is
+fetched. Next and Previous then show it in about 0.05 s, where fetching one takes a second or two. When
+songs play in mixed order only the next one is known, and the last three that played are kept.
+
+The covers lie in the 128 KB of flash that the partition table sets aside for files and the firmware
+does not use, at 4 bits per pixel: 18 KB each in place of 74 (`covers.cpp`). Flash wears with writing,
+but a cover is only written when another album comes into reach, not for every song.
+
+### Covers
+
+The speaker says where the cover of the playing song is: a path on the speaker itself, or a whole
+address on the internet (Amazon Music, for one). The device fetches it from there. From the picture
+servers it knows (Apple, Amazon, Deezer, Tidal) it asks for a picture of the size of the square, so
+192 pixels are loaded and not 600 or 3000. It asks over plain http where the server allows that, and
+over https, without checking the certificate, where it does not: a secure connection costs this
+board some 40 KB of memory and a second or two, and a cover is a public picture.
+
+The decoder reads plain (baseline) JPEGs only. Amazon sends larger files as progressive ones, so
+it is asked for a lower quality, which comes plain. `http://tapdeck.local/api/status` shows the
+last try under `cover`: who was asked, the HTTP status, the decoder's code (0 is drawn, 8 is a
+progressive file) and the time it took, and under `memory` how much is free.
+
+### Wi-Fi strength
+
+Left alone, the radio library of this ESP32 turns its own transmit power down with every packet it
+sends. After two minutes the router hardly hears the board: requests take seconds or are lost, while
+the signal the board receives looks as good as ever. `radio.cpp` stops that. The `[health]` line on
+the serial port shows how far the power has moved, `power +0` when all is well.
 
 ### Updates, Bluetooth and versions
 
@@ -283,7 +319,7 @@ rules, and a 192 px cover to make room for the song title. Sizes are in
 | Blue dots look orange, covers have wrong colours | `LCD_BGR` to 1 in `config.h` |
 | "No reader" on the idle screen | Check the PN532 switches and wiring; add the two 4.7 k pull-ups |
 | "The speaker refused it." | Add the service in the Sonos app; check the album is available in your country |
-| The cover stays a grey square with the album name | That cover is a progressive JPEG or a PNG, which the small decoder cannot read |
+| The cover stays a grey square with the album name | See `cover` in `http://tapdeck.local/api/status`: `http` -1 is a server that was not reached, `decode` 8 a progressive JPEG and 6 a PNG, which the small decoder cannot read |
 
 ## The app
 
@@ -298,15 +334,17 @@ plug head, its socket or a 5, 10 or 15 cm ribbon; the plate can be slid and hing
 frame without touching it on the way; every layer of every part is held by the one below or
 bridges 12 mm at most, in the STL and in Bambu Studio's toolpaths; and the print meshes are
 closed. The firmware compiles for the ESP32
-(81 % of the program space, 102 KB of static RAM). The text it sends to the
+(85 % of the program space, 77 KB of static RAM). The text it sends to the
 speaker for a share link matches the SoCo library byte for byte for Spotify, Apple Music, Tidal
 and Deezer. The cover decoder, the card data format, the room list reader and every screen
 were run on a PC (`sh firmware/host/run_tests.sh`).
 
-The firmware starts on the real board and shows its set-up screen.
+The firmware runs on the real board and follows a real speaker: song changes, covers and Wi-Fi
+strength were timed there, with speakers' own covers, for some minutes at a time.
 
-Not checked: touch, the reader and a speaker on real hardware, the screens since 0.1.1 on the
-panel, and Bluetooth, updates and the return to the old version after a bad one. `flash.ps1 -Update` was run in PowerShell 7 on Linux only. The app's web and Android builds are
+Not checked: touch and the reader on real hardware, shuffle, covers from the internet with the
+cover store, a phone connected over Bluetooth while music plays, updates and the return to the
+old version after a bad one. `flash.ps1 -Update` was run in PowerShell 7 on Linux only. The app's web and Android builds are
 made by GitHub Actions; the iPhone build has not been made. The position of the display glass on its board (7.7 mm from the top edge) was
 measured from photos and can be off by 0.7 mm; the window leaves 0.5 mm of slack. Measure the
 board's mounting holes (3.70 and 4.08 mm from the edges in the maker's drawing) before

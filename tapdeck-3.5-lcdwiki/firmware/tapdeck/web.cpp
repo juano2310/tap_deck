@@ -101,6 +101,10 @@ void handleStatus() {
   o += "\"state\":\"" + String(names[s.transport & 3]) + "\",";
   o += "\"track\":{\"title\":" + js(s.trackValid ? s.track.title : "") + ",\"artist\":" + js(s.trackValid ? s.track.artist : "") +
        ",\"album\":" + js(s.trackValid ? s.track.album : "") + ",\"position\":" + String(s.track.position) + ",\"duration\":" + String(s.track.duration) + "},";
+  o += "\"cover\":{\"from\":" + js(s.coverFrom) + ",\"http\":" + String(s.coverHttp) + ",\"decode\":" + String(s.coverDecode) +
+       ",\"ms\":" + String(s.coverMs) + "},";
+  o += "\"memory\":{\"free\":" + String((unsigned)ESP.getFreeHeap()) + ",\"low\":" + String((unsigned)ESP.getMinFreeHeap()) +
+       ",\"block\":" + String((unsigned)ESP.getMaxAllocHeap()) + "},";
   o += "\"card\":{\"present\":" + String(s.cardPresent ? "true" : "false") + ",\"uid\":" + js(s.cardUid) + ",\"link\":" + js(s.cardLink) + "},";
   o += "\"write\":{\"state\":" + js(s.writeState) + ",\"message\":" + js(s.writeMessage) + ",\"link\":" + js(s.writeLink) + "}}";
   }

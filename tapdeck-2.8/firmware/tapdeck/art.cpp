@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "gfx.h"
+#include "spare.h"
 extern "C" {
 #include "tjpgd.h"
 }
@@ -12,7 +13,7 @@ namespace art {
 
 namespace {
 
-const int WIN = 18;  // target rows kept open while a row of JPEG blocks arrives
+const int WIN = 18;  // most target rows kept open while a row of JPEG blocks arrives
 
 struct Job {
   ReadFn read; void* rctx;
@@ -22,7 +23,12 @@ struct Job {
   int dw, dh;            // decoded size after TJpgDec's own 1/2, 1/4, 1/8 step
   int16_t* mapX; int16_t* mapY;   // source column/row -> target column/row, -1 outside the crop
   uint8_t* cntX; uint8_t* cntY;   // how many source columns/rows land on each target
-  uint32_t* acc;         // WIN x T sums, 10 bits each of R, G, B (6-bit samples)
+  // One line of T sums per open target row, 10 bits each of R, G, B (6-bit samples). Each line
+  // is a piece of memory of its own: beside Bluetooth the board without extra memory seldom has
+  // 14 KB in one piece, and a cover that found none was not drawn at all. They are whole words, so
+  // they lie in memory nothing else can use (spare.h).
+  volatile uint32_t* acc[WIN];
+  int win;               // how many of them this picture needs
   uint16_t* row;
   int nextRow;           // first target row not yet drawn
   bool down;             // true: averaging down, false: nearest-neighbour up
@@ -42,7 +48,7 @@ size_t input(JDEC* jd, uint8_t* buf, size_t n) {
 }
 
 void emitRow(Job* j, int ty) {
-  uint32_t* a = j->acc + (ty % WIN) * j->T;
+  volatile uint32_t* a = j->acc[ty % j->win];
   int ny = j->cntY[ty];
   for (int tx = 0; tx < j->T; tx++) {
     int n = ny * j->cntX[tx];
@@ -66,12 +72,12 @@ int outputDown(JDEC* jd, void* bitmap, JRECT* rc) {
   const uint8_t* p = (const uint8_t*)bitmap;
   for (int sy = rc->top; sy <= rc->bottom; sy++) {
     int ty = (sy < j->dh) ? j->mapY[sy] : -1;
-    if (ty < 0 || ty < j->nextRow || ty >= j->nextRow + WIN) { p += 3 * (rc->right - rc->left + 1); continue; }
-    uint32_t* a = j->acc + (ty % WIN) * j->T;
+    if (ty < 0 || ty < j->nextRow || ty >= j->nextRow + j->win) { p += 3 * (rc->right - rc->left + 1); continue; }
+    volatile uint32_t* a = j->acc[ty % j->win];
     for (int sx = rc->left; sx <= rc->right; sx++, p += 3) {
       int tx = (sx < j->dw) ? j->mapX[sx] : -1;
       if (tx < 0) continue;
-      a[tx] += ((uint32_t)(p[0] >> 2) << 20) | ((uint32_t)(p[1] >> 2) << 10) | (uint32_t)(p[2] >> 2);
+      a[tx] = a[tx] + (((uint32_t)(p[0] >> 2) << 20) | ((uint32_t)(p[1] >> 2) << 10) | (uint32_t)(p[2] >> 2));
     }
   }
   return j->stop ? 0 : 1;
@@ -127,8 +133,15 @@ int drawJpeg(ReadFn read, void* ctx, PushFn push, void* pushCtx, int x, int y, i
     j.mapY = (int16_t*)malloc(j.dh * sizeof(int16_t));
     j.cntX = (uint8_t*)calloc(size, 1);
     j.cntY = (uint8_t*)calloc(size, 1);
-    j.acc = (uint32_t*)calloc((size_t)WIN * size, sizeof(uint32_t));
-    ok = j.mapX && j.mapY && j.cntX && j.cntY && j.acc;
+    // A row of blocks is 8 or 16 lines of the file high, fewer once the decoder has halved it,
+    // and never fills more target rows than that. Two more, as before.
+    j.win = ((jd.msy * 8) >> scale) + 2;
+    if (j.win > WIN) j.win = WIN;
+    ok = j.mapX && j.mapY && j.cntX && j.cntY;
+    for (int i = 0; ok && i < j.win; i++) {
+      j.acc[i] = spare::take(size);
+      ok = j.acc[i] != nullptr;
+    }
     if (ok) {
       for (int s = 0; s < j.dw; s++) {
         int t = (s < ox || s >= ox + side) ? -1 : (int)((long)(s - ox) * size / side);
@@ -159,7 +172,8 @@ int drawJpeg(ReadFn read, void* ctx, PushFn push, void* pushCtx, int x, int y, i
   } else {
     rcode = -1;
   }
-  free(j.mapX); free(j.mapY); free(j.cntX); free(j.cntY); free(j.acc); free(j.row); free(work);
+  for (int i = 0; i < WIN; i++) spare::give(j.acc[i]);
+  free(j.mapX); free(j.mapY); free(j.cntX); free(j.cntY); free(j.row); free(work);
   return rcode;
 }
 

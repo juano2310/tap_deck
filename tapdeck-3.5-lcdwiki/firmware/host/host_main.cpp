@@ -7,12 +7,15 @@
 #include <vector>
 
 #include "../tapdeck/art.h"
+#include "../tapdeck/arturl.h"
 #include "../tapdeck/boardmark.h"
+#include "../tapdeck/covers.h"
 #include "../tapdeck/gfx.h"
 #include "../tapdeck/ndef.h"
 #include "../tapdeck/sharelink.h"
 #include "../tapdeck/text.h"
 #include "../tapdeck/topology.h"
+#include "../tapdeck/track.h"
 #include "../tapdeck/ui.h"
 
 static uint16_t fb[gfx::W * gfx::H];
@@ -72,8 +75,17 @@ static void shot(const ui::Model& m, const std::string& path, const char* jpg = 
   savePpm(path);
 }
 
+// Wraps a text the way a speaker does: `times` layers of escapes.
+static std::string wrapped(std::string s, int times) {
+  while (times--) s = text::xmlEscape(s);
+  return s;
+}
+
+static bool keepRow(void*, int, int y, int w, int, const uint16_t* px) { return covers::row(y, w, px); }
+
 int main(int argc, char** argv) {
   std::string cmd = argc > 1 ? argv[1] : "";
+  covers::testPlace(ui::ART_SIZE == 192 ? 0x20000 : 0x80000);       // 128 KB on the 2.8" board; the others have far more
   if (cmd == "share" && argc > 2) {
     sharelink::Item it;
     if (!sharelink::parse(argv[2], it)) { printf("NONE\n"); return 0; }
@@ -130,6 +142,96 @@ int main(int argc, char** argv) {
     text::xmlTag(s, "TrackDuration", v); printf("seconds=%d\n", text::hmsToSeconds(v));
     text::xmlTag(s, "TrackMetaData", meta); meta = text::xmlUnescape(meta);
     for (const char* t : {"dc:title", "dc:creator", "upnp:album", "upnp:albumArtURI"}) { v.clear(); text::xmlTag(meta, t, v); printf("%s=%s\n", t, text::xmlUnescape(v).c_str()); }
+    return 0;
+  }
+  // An event as a speaker sends it, with names made up here, given to the parser in odd pieces.
+  if (cmd == "event") {
+    auto didl = [](const char* title, const char* album, const char* art) {
+      return std::string("<DIDL-Lite><item><dc:title>") + wrapped(title, 1) + "</dc:title><dc:creator>Some Band</dc:creator>" +
+             (*album ? "<upnp:album>" + wrapped(album, 1) + "</upnp:album>" : "") + (*art ? "<upnp:albumArtURI>" + wrapped(art, 1) + "</upnp:albumArtURI>" : "") + "</item></DIDL-Lite>";
+    };
+    std::string state = "<Event xmlns:r=\"x\"><InstanceID val=\"0\"><TransportState val=\"PLAYING\"/><CurrentPlayMode val=\"NORMAL\"/>"
+                        "<CurrentTrack val=\"7\"/><CurrentTrackURI val=\"" + wrapped("x-sonos-http:a&b.mp4", 1) + "\"/><CurrentTrackDuration val=\"0:03:27\"/>"
+                        "<CurrentTrackMetaData val=\"" + wrapped(didl("Fast & <Loud>", "The \"Album\"", "/getaa?s=1&u=a"), 1) + "\"/>"
+                        "<r:NextTrackURI val=\"x-sonos-http:next.mp4\"/><r:NextTrackMetaData val=\"" + wrapped(didl("Next", "", ""), 1) + "\"/>"
+                        "<AVTransportURI val=\"x-rincon-queue:R#0\"/></InstanceID></Event>";
+    std::string body = "<e:propertyset xmlns:e=\"y\"><e:property><LastChange>" + wrapped(state, 1) + "</LastChange></e:property></e:propertyset>";
+    sonos::EventParser p;
+    for (size_t i = 0; i < body.size(); i += 37) p.feed(body.data() + i, body.size() - i < 37 ? body.size() - i : 37);
+    sonos::Event e = p.finish();
+    printf("%d|%d|%d|%s|%s|%s|%s|%s\n", e.transport, e.track.number, e.track.duration, e.track.title.c_str(), e.track.artist.c_str(),
+           e.track.album.c_str(), e.track.artPath.c_str(), e.next.artPath.c_str());
+    return 0;
+  }
+  // How far a cover is from itself once it was kept in a quarter of the memory: the mean over all
+  // pixels, each colour counted from 0 to 255.
+  if (cmd == "keep" && argc > 2) {
+    FILE* f = fopen(argv[2], "rb");
+    if (!f) return 2;
+    drawArt(argv[2]);
+    std::vector<uint16_t> before(fb, fb + gfx::W * gfx::H);
+    if (!covers::begin(ui::ART_SIZE) || !covers::start("a")) return 2;
+    int rc = art::drawJpeg(fileRead, f, keepRow, nullptr, 0, 0, ui::ART_SIZE);
+    fclose(f);
+    bool drawn = covers::finish() && covers::draw("a", hostPush, nullptr, ui::ART_X, ui::ART_Y);
+    long off = 0;
+    for (int i = 0; i < gfx::W * gfx::H; i++) {
+      uint16_t a = before[i], b = fb[i];
+      off += abs((a >> 11) - (b >> 11)) * 8 + abs(((a >> 5) & 63) - ((b >> 5) & 63)) * 4 + abs((a & 31) - (b & 31)) * 8;
+    }
+    printf("rc=%d drawn=%d close=%s\n", rc, drawn, off < 3L * 3 * ui::ART_SIZE * ui::ART_SIZE ? "yes" : "no");
+    return 0;
+  }
+  // Many covers one after the other, as while music plays: those to keep must stay whole, with their
+  // neighbours in the flash replaced all the time, and none may show another one's picture.
+  if (cmd == "store") {
+    const int size = ui::ART_SIZE;
+    if (!covers::begin(size)) return 2;
+    int room = covers::room(), bad = 0;
+    auto color = [](int n, int y) { return (uint16_t)((n * 2654435761u >> 16) ^ (y / 4 * 73)); };       // one per line of squares
+    auto take = [&](int n, int rows) {
+      std::vector<uint16_t> r(size);
+      if (!covers::start("cover " + std::to_string(n))) return false;
+      for (int y = 0; y < rows; y++) {
+        for (uint16_t& p : r) p = color(n, y);
+        if (!covers::row(y, size, r.data())) return false;
+      }
+      return covers::finish();
+    };
+    auto good = [&](int n) {
+      for (uint16_t& p : fb) p = 0;
+      if (!covers::draw("cover " + std::to_string(n), hostPush, nullptr, 0, 0)) return false;
+      for (int y = 0; y < size && y < gfx::H; y++)
+        for (int x = 0; x < size && x < gfx::W; x++)
+          if (fb[y * gfx::W + x] != color(n, y)) return false;
+      return true;
+    };
+    int side = room < 7 ? (room - 1) / 2 : 3;
+    for (int now = 10, turn = 0; turn < 300; turn++) {
+      now += turn % 11 == 10 ? -1 : turn % 37 == 36 ? 20 : 1;                // on, sometimes back, sometimes far
+      std::vector<std::string> names;
+      for (int n = now - side; n <= now + side; n++) names.push_back("cover " + std::to_string(n));
+      covers::keep(names);
+      if (turn % 5 == 4) take(now + 100, size / 2 - 3);                     // one that is cut short
+      for (int n = now - side; n <= now + side; n++)
+        if (!covers::have("cover " + std::to_string(n)) && !take(n, size)) bad++;
+      for (int n = now - side; n <= now + side; n++) bad += !good(n);
+    }
+    printf("room for 7: %s, wrong: %d\n", room >= 7 ? "yes" : "no", bad);
+    return 0;
+  }
+  // The addresses a cover is asked for at, one per line, in the order they are tried.
+  if (cmd == "cover" && argc > 3) {
+    for (int attempt = 0;; attempt++) {
+      std::string url = arturl::sized(argv[2], atoi(argv[3]), attempt);
+      if (url.empty()) return 0;
+      printf("%s\n", url.c_str());
+    }
+  }
+  if (cmd == "url" && argc > 2) {
+    text::Url u;
+    if (!text::splitUrl(argv[2], u)) { printf("NONE\n"); return 0; }
+    printf("%s %s %d %s\n", u.secure ? "https" : "http", u.host.c_str(), (int)u.port, u.path.c_str());
     return 0;
   }
   if (cmd == "art" && argc > 3) {
@@ -194,6 +296,6 @@ int main(int argc, char** argv) {
     shot(m, out + "/message_link.ppm");
     return 0;
   }
-  fprintf(stderr, "usage: host share <link> | ndef <uri> | topo <file> | xml <file> | art <jpg> <ppm> [pieces] | ui <dir> [jpg]\n");
+  fprintf(stderr, "usage: host share <link> | ndef <uri> | topo <file> | xml <file> | art <jpg> <ppm> [pieces] | cover <url> <size> | url <url> | ui <dir> [jpg]\n");
   return 2;
 }

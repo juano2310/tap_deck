@@ -5,14 +5,9 @@
 
 #include "sharelink.h"
 #include "topology.h"
+#include "track.h"
 
 namespace sonos {
-
-struct Track {
-  std::string title, artist, album;
-  std::string artPath;        // path on the speaker that serves the cover, e.g. /getaa?...
-  int duration = 0, position = 0, number = 0;   // seconds, seconds, place in the queue
-};
 
 // Finds any speaker. Returns its IP in `ip`.
 bool discover(std::string& ip);
@@ -20,9 +15,29 @@ bool discover(std::string& ip);
 // False when the speaker did not give the whole list.
 bool rooms(const std::string& ip, std::vector<Room>& out);
 
-// What the room does and what it plays, asked over one connection.
+// The name of the group a speaker is in. It changes when the group does, and costs far less to ask
+// than the list of rooms.
+bool group(const std::string& ip, std::string& id);
+
+// What the room plays, and what it does. One request while the music goes on, as a position that
+// moves says that it plays; a second one when it stands still, or with `ask`.
 // Returns 0 stopped, 1 playing, 2 paused, 3 changing; -1 when the speaker did not answer.
-int status(const std::string& ip, Track& t);
+int status(const std::string& ip, Track& t, bool ask);
+
+// The speaker says by itself when a track starts, stops or is followed by another one, as long as
+// this device is subscribed. One room at a time; only the network task calls these.
+// keepEvents() subscribes to the speaker at `ip`, or renews that when it is due; `me` is this
+// device's address. It returns at once when there is nothing to do. False: no events come now.
+bool keepEvents(const std::string& ip, const std::string& me);
+void dropEvents();                        // they do not get through: subscribe anew next time
+// Reads an event that came in, if there is one. Does not wait for it.
+bool nextEvent(Event& e);
+bool eventWaits();                        // one is there to be read
+
+// The tracks in the speaker's queue from place `from` on (0 is the first), `count` at most, without
+// the lengths. False when it did not answer; an empty list when there are none.
+bool queue(const std::string& ip, int from, int count, std::vector<Track>& out);
+
 bool command(const std::string& ip, const char* action);     // Play, Pause, Next, Previous
 
 // Replaces the room's queue with the linked album (or playlist, track) and starts it.

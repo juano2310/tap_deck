@@ -83,7 +83,7 @@ there and run `python tools/check_shared.py --copy`.
 
 Checked on a PC: the plate and board fit the 2.8" body with nothing touching, also on the way in; the
 plate prints without supports, in the STL and in Bambu Studio's toolpaths; the link and card tests
-pass; the firmware compiles (51 % of the program space).
+pass; the firmware compiles (54 % of the program space).
 
 Not checked: anything on real hardware. Two sizes to compare with your board before printing:
 
