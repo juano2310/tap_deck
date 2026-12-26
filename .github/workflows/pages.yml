@@ -1,0 +1,82 @@
+# Publishes https://juano2310.github.io/tap_deck/: the app as a web page, the USB installer under
+# /install/, and the latest firmware under /firmware/, which is where the apps look for updates.
+#
+# Runs after a release (workflow_run, because a release made by a workflow does not start others),
+# after a change to the app or the page, or by hand.
+#
+# One-time setup: Settings > Pages > Build and deployment > Source: GitHub Actions.
+
+name: Pages
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "site/**"
+      - "tools/build_site.py"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the site
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build the web app
+        working-directory: app
+        run: |
+          flutter create --platforms=web --org dev.tapdeck --project-name tap_deck .
+          sed -i 's#<title>[^<]*</title>#<title>Tap Deck</title>#' web/index.html
+          flutter build web --release --base-href /tap_deck/
+
+      - name: Download the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p release
+          if tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null); then
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir release
+          else
+            echo "::warning::No release yet, so the site has no firmware."
+          fi
+
+      - name: Add the firmware and the install page
+        run: python3 tools/build_site.py release app/build/web
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/build/web
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

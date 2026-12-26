@@ -22,7 +22,7 @@ class HomeScreen extends StatelessWidget {
       builder: (BuildContext context, Widget? child) {
         final DeckStatus? deck = controller.deck;
         final String tag = deck == null
-            ? 'Device offline'
+            ? (controller.bluetoothOnly ? 'Device' : 'Device offline')
             : deck.setupMode
                 ? 'Setup'
                 : (deck.roomName.isEmpty ? 'No room' : deck.roomName);

@@ -1,4 +1,4 @@
-// Finishes the Android and iOS projects that `flutter create .` generates: NFC, plain
+// Finishes the Android and iOS projects that `flutter create .` generates: NFC, Bluetooth, plain
 // HTTP to the device on the local network, and the app's name.
 //
 //   flutter create --platforms=android,ios,web --org dev.tapdeck --project-name tap_deck .
@@ -14,6 +14,16 @@ const String _androidPermissions = '''
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
 ''';
 
+const String _androidBluetooth = '''
+    <!-- Tap Deck: set the Wi-Fi and update the firmware over Bluetooth -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+''';
+
 // The device speaks plain HTTP on the home network.
 const String _androidCleartext = ' android:usesCleartextTraffic="true"';
 
@@ -27,6 +37,13 @@ const String _iosKeys = '''
 \t\t<key>NSAllowsLocalNetworking</key>
 \t\t<true/>
 \t</dict>
+''';
+
+const String _iosBluetooth = '''
+\t<key>NSBluetoothAlwaysUsageDescription</key>
+\t<string>Tap Deck sets up and updates the device over Bluetooth.</string>
+\t<key>NSBluetoothPeripheralUsageDescription</key>
+\t<string>Tap Deck sets up and updates the device over Bluetooth.</string>
 ''';
 
 const String _iosEntitlements = '''<?xml version="1.0" encoding="UTF-8"?>
@@ -78,11 +95,13 @@ void replaceInFile(String path, Pattern from, String to) {
 void main() {
   const String manifest = 'android/app/src/main/AndroidManifest.xml';
   patchFile(manifest, marker: 'android.permission.NFC', anchor: '    <application', insert: _androidPermissions);
+  patchFile(manifest, marker: 'BLUETOOTH_CONNECT', anchor: '    <application', insert: _androidBluetooth);
   patchFile(manifest, marker: 'usesCleartextTraffic', anchor: '<application', insert: _androidCleartext, after: true);
   replaceInFile(manifest, RegExp(r'android:label="[^"]*"'), 'android:label="Tap Deck"');
 
   const String plist = 'ios/Runner/Info.plist';
   patchFile(plist, marker: 'NFCReaderUsageDescription', anchor: '<key>CFBundleDevelopmentRegion</key>', insert: _iosKeys.trimLeft());
+  patchFile(plist, marker: 'NSBluetoothAlwaysUsageDescription', anchor: '<key>CFBundleDevelopmentRegion</key>', insert: _iosBluetooth.trimLeft());
   replaceInFile(
     plist,
     RegExp(r'<key>CFBundleDisplayName</key>\s*<string>[^<]*</string>'),

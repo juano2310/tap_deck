@@ -1,11 +1,16 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../app_controller.dart';
 import '../services/deck_client.dart';
 import '../theme/fox_theme.dart';
+import '../widgets/firmware_section.dart';
 import '../widgets/fox_widgets.dart';
+import 'bluetooth_screen.dart';
 
-/// The device: where it is, what it is playing, which room it plays in, and its Wi-Fi.
+/// The device: where it is, what it is playing, which room it plays in, its firmware and its Wi-Fi.
 class DeviceScreen extends StatefulWidget {
   const DeviceScreen({super.key, required this.controller});
 
@@ -22,6 +27,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
   List<DeckRoom> _rooms = <DeckRoom>[];
   String? _error;
   String? _note;
+  bool _updating = false;
 
   @override
   void initState() {
@@ -31,6 +37,9 @@ class _DeviceScreenState extends State<DeviceScreen> {
 
   @override
   void dispose() {
+    if (_updating) {
+      scheduleMicrotask(() => widget.controller.pausePolling(false));
+    }
     _host.dispose();
     _ssid.dispose();
     _pass.dispose();
@@ -76,6 +85,13 @@ class _DeviceScreenState extends State<DeviceScreen> {
     await _loadRooms();
   }
 
+  void _setUpdating(bool updating) {
+    widget.controller.pausePolling(updating);
+    if (mounted) {
+      setState(() => _updating = updating);
+    }
+  }
+
   Widget _value(String name, String value) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(FoxSpace.page, 12, FoxSpace.page, 0),
@@ -100,24 +116,42 @@ class _DeviceScreenState extends State<DeviceScreen> {
 
         final List<Widget> rows = <Widget>[
           Headline(deck == null ? 'Tap Deck.' : (deck.setupMode ? 'Join Wi-Fi.' : 'Tap Deck.')),
-          const SectionLabel('Address'),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(FoxSpace.page, 18, FoxSpace.page, 18),
-            child: FoxField(controller: _host, hint: 'tapdeck.local', onSubmitted: (String v) => _connect()),
-          ),
-          ActionBar(children: <Widget>[FoxButton(label: 'Connect', onPressed: _connect)]),
+          if (!widget.controller.bluetoothOnly) ...<Widget>[
+            const SectionLabel('Address'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(FoxSpace.page, 18, FoxSpace.page, 18),
+              child: FoxField(controller: _host, hint: 'tapdeck.local', onSubmitted: (String v) => _connect()),
+            ),
+          ],
+          ActionBar(children: <Widget>[
+            if (!widget.controller.bluetoothOnly) FoxButton(label: 'Connect', onPressed: _updating ? null : _connect),
+            FoxButton(
+              label: 'Bluetooth',
+              filled: widget.controller.bluetoothOnly,
+              onPressed: _updating
+                  ? null
+                  : () => Navigator.of(context).push(FoxFadeRoute<void>(const BluetoothScreen())),
+            ),
+          ]),
         ];
 
         if (deck != null) {
           rows.addAll(<Widget>[
             const SizedBox(height: 14),
             const SectionLabel('Device'),
-            _value('Firmware', deck.version),
             _value('Address', deck.ip.isEmpty ? '192.168.4.1' : deck.ip),
             _value('Network', deck.setupMode ? 'Setup network' : deck.network),
             _value('Card reader', deck.readerFound ? 'Found' : 'Not answering'),
             _value('Speakers', deck.speakersFound ? 'Found' : 'None found yet'),
             const SizedBox(height: 32),
+            FirmwareSection(
+              key: ValueKey<String>('firmware ${deck.version}'),
+              board: deck.board,
+              version: deck.version,
+              install: (Uint8List image, void Function(double done) onProgress) => client.update(image, onProgress),
+              onBusy: _setUpdating,
+              onInstalled: () {},
+            ),
           ]);
 
           if (!deck.setupMode) {
@@ -184,9 +218,9 @@ class _DeviceScreenState extends State<DeviceScreen> {
               ),
             ]),
           ]);
-        } else {
+        } else if (!widget.controller.bluetoothOnly) {
           rows.add(const BodyText(
-            'The address is on the device\u2019s screen. A new device opens the network TapDeck-Setup: join it, then connect to 192.168.4.1.',
+            'The address is on the device\u2019s screen. A new device is set up over Bluetooth, or on its own network: join TapDeck-Setup, then connect to 192.168.4.1.',
           ));
         }
 
@@ -197,21 +231,24 @@ class _DeviceScreenState extends State<DeviceScreen> {
           rows.add(AlertStrip(message: error, onDismiss: () => setState(() => _error = null)));
         }
 
-        return FoxPage(
-          top: FoxTopBar(
-            left: Align(
-              alignment: Alignment.centerLeft,
-              child: FoxTextAction(label: 'Back', onTap: () => Navigator.of(context).pop()),
-            ),
-            right: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: StatusTag(
-                label: deck == null ? 'Offline' : (deck.setupMode ? 'Setup' : 'Linked'),
-                color: deck == null ? FoxColors.faint : (deck.setupMode ? FoxColors.alert : FoxColors.ok),
+        return PopScope(
+          canPop: !_updating,
+          child: FoxPage(
+            top: FoxTopBar(
+              left: Align(
+                alignment: Alignment.centerLeft,
+                child: FoxTextAction(label: 'Back', onTap: _updating ? null : () => Navigator.of(context).pop()),
+              ),
+              right: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: StatusTag(
+                  label: deck == null ? 'Offline' : (deck.setupMode ? 'Setup' : 'Linked'),
+                  color: deck == null ? FoxColors.faint : (deck.setupMode ? FoxColors.alert : FoxColors.ok),
+                ),
               ),
             ),
+            body: ListView(children: rows),
           ),
-          body: ListView(children: rows),
         );
       },
     );

@@ -2,12 +2,12 @@ __pycache__/
 *.pyc
 
 # made again by the render scripts in case/
-case/out/img/
-case/out/placed/
+*/case/out/img/
+*/case/out/placed/
 
 # the firmware's PC test build
-firmware/host/*.o
-firmware/host/host
+*/firmware/host/*.o
+*/firmware/host/host
 
 # Flutter
 app/.dart_tool/
