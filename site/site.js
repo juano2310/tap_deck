@@ -144,10 +144,11 @@
     plane.append(scrLayer, crdLayer);
     host.append(plane);
     fit.observe(host);
-    let scr = null;
+    let scr = null, geo = null;
     const place = (name) => {
       const g = shots[name];
       if (!g) return;
+      geo = g;
       host.dataset.shot = name;
       plane.style.height = `${1000 * g.ratio[1] / g.ratio[0]}px`;
       for (const [layer, part] of [[scrLayer, g.screen], [crdLayer, g.card]]) {
@@ -159,9 +160,39 @@
       if (!scr || !scr.classList.contains(`scr--${g.kind}`)) { scr = screen(g.kind, keys); scrLayer.replaceChildren(scr); }
     };
     place(host.dataset.shot);
+
+    // The card is put down and lifted along a path worked out from the picture's own camera: it comes in from
+    // above and in front, meets the plate a little over the ledge and drops in. Lifting is the same, backwards.
+    const travel = (lifting) => {
+      const way = geo.card.way;
+      if (still || !way || !crdLayer.animate) return Promise.resolve();
+      const frames = way.map((f, i) => ({ transform: f.m, clipPath: `inset(0px 0px ${f.cut}px 0px)`, opacity: Math.min(1, i / 3) }));
+      const run = crdLayer.animate(lifting ? frames.reverse() : frames, { duration: lifting ? 620 : 1250, easing: 'linear', fill: 'both' });
+      return run.finished.then(() => run.cancel(), () => {});
+    };
+    let onLedge = null, wanted = null, settling = null;
+    const settle = async () => {
+      while (onLedge !== wanted) {                      // the last card asked for wins, whatever was asked on the way
+        if (onLedge) {
+          await travel(true);
+          crdLayer.classList.remove('is-on');
+          onLedge = null;
+          if (wanted) await wait(still ? 0 : 260);
+          continue;
+        }
+        const a = wanted;
+        const face = cardFront(a);
+        await arrived(face);
+        if (wanted !== a) continue;
+        crdLayer.replaceChildren(face);
+        crdLayer.classList.add('is-on');
+        await travel(false);
+        onLedge = a;
+      }
+      if (keys) crdLayer.tabIndex = onLedge ? 0 : -1;
+    };
     return {
       host, place,
-      keys: () => scr,
       cardButton: crdLayer,
       async screen(a, track, playing) {
         if (!a) { scrLayer.classList.remove('is-on'); return; }
@@ -169,15 +200,13 @@
         await arrived(scr);
         scrLayer.classList.add('is-on');
       },
-      async card(a) {
-        crdLayer.classList.remove('is-on');
+      // puts this album's card on the ledge (lifting the one that is there), or with nothing given, lifts it.
+      // The promise is kept when the ledge holds what was last asked for.
+      card(a) {
+        wanted = a || null;
         if (keys) crdLayer.tabIndex = -1;
-        if (!a) return;
-        const face = cardFront(a);
-        await arrived(face);
-        crdLayer.replaceChildren(face);
-        crdLayer.classList.add('is-on');
-        if (keys) crdLayer.tabIndex = 0;
+        if (!settling) settling = settle().finally(() => { settling = null; });
+        return settling;
       },
     };
   };
@@ -191,21 +220,22 @@
     tall.addEventListener('change', frame);
     frame();
     let at = 0, timer = 0, visible = true, busy = false;
-    const show = async (i, first) => {
+    const show = async (i) => {
       busy = true;
       const a = albums[i];
-      if (!first && !still) { await hero.card(null); await wait(500); }
+      await hero.card(null);                            // the card that is there is lifted; the music goes on
       await hero.card(a);
-      if (!first && !still) await wait(350);
+      if (!still) await wait(220);                      // the device reads the card, then the screen changes
       await hero.screen(a, 0, true);
       at = i;
       busy = false;
     };
     const run = () => {
       clearInterval(timer);
-      if (!still && visible && !document.hidden && albums.length > 1) timer = setInterval(() => { if (!busy) show((at + 1) % albums.length); }, 5200);
+      if (!still && visible && !document.hidden && albums.length > 1) timer = setInterval(() => { if (!busy) show((at + 1) % albums.length); }, 6000);
     };
-    show(0, true).then(run);
+    const picture = $('img', heroHost);
+    (picture.decode ? picture.decode().catch(() => {}) : Promise.resolve()).then(() => wait(still ? 0 : 500)).then(() => show(0)).then(run);
     new IntersectionObserver(([e]) => { visible = e.isIntersecting; run(); }).observe(heroHost);
     document.addEventListener('visibilitychange', run);
   }
@@ -258,37 +288,41 @@
       deck.append(item);
       return button;
     });
-    let album = -1, track = 0, playing = false, ledge = -1, touched = false;
+    const hint = $('#deck-hint');
+    let album = -1, track = 0, playing = false, ledge = -1;
     const say = () => {
       cards.forEach((b, i) => b.setAttribute('aria-pressed', String(i === ledge)));
       status.className = 'fox-status ' + (album < 0 ? 'fox-status--off' : playing ? 'fox-status--ok' : 'fox-status--muted');
-      status.textContent = album < 0 ? 'Ready. Tap a card.' : `${playing ? 'Playing' : 'Paused'}: ${albums[album].tracks[track][0]}, ${albums[album].artist}`;
+      status.textContent = album < 0 ? 'Ready' : `${playing ? 'Playing' : 'Paused'}: ${albums[album].tracks[track][0]}, ${albums[album].artist}`;
     };
-    const tap = (i) => {
-      album = i; ledge = i; track = 0; playing = true;
-      device.card(albums[i]);
+    const picked = () => {                              // the deck stops asking once a card has been picked
+      if (!deck.classList.contains('deck--waiting')) return;
+      deck.classList.remove('deck--waiting');
+      if (hint) hint.textContent = 'Now try the keys on the screen, or another card.';
+    };
+    const tap = async (i) => {
+      picked();
+      ledge = i;
+      say();
+      await device.card(albums[i]);
+      if (ledge !== i) return;                          // lifted or swapped on the way down
+      album = i; track = 0; playing = true;             // the card is read when it lands
       device.screen(albums[i], track, playing);
       say();
     };
-    const lift = () => { ledge = -1; device.card(null); say(); };        // the music goes on, as on the device
-    cards.forEach((b, i) => b.addEventListener('click', () => { touched = true; ledge === i ? lift() : tap(i); }));
-    device.cardButton.addEventListener('click', () => { touched = true; const i = ledge; lift(); if (i >= 0) cards[i].focus({ preventScroll: true }); });
+    const lift = () => { ledge = -1; say(); return device.card(null); };        // the music goes on, as on the device
+    cards.forEach((b, i) => b.addEventListener('click', () => { ledge === i ? lift() : tap(i); }));
+    device.cardButton.addEventListener('click', () => { const i = ledge; lift(); if (i >= 0) cards[i].focus({ preventScroll: true }); });
     deviceHost.addEventListener('click', (e) => {
       const key = e.target.closest('[data-key]');
       if (!key || album < 0) return;
-      touched = true;
       const n = albums[album].tracks.length;
       if (key.dataset.key === 'toggle') playing = !playing;
       else { track = (track + (key.dataset.key === 'next' ? 1 : n - 1)) % n; playing = true; }
       device.screen(albums[album], track, playing);
       say();
     });
-    // The first time the device comes into view, the first card is tapped for you
-    const once = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) return;
-      once.disconnect();
-      setTimeout(() => { if (!touched) tap(0); }, still ? 0 : 900);
-    }, { threshold: 0.6 });
-    once.observe(deviceHost);
+    deck.classList.add('deck--waiting');
+    say();
   }
 })();

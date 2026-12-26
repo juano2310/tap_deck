@@ -164,6 +164,20 @@ class Scene:
         self.last = (ren, size, rw)
         return path
 
+    def where_point(self, point):
+        """where a point in space landed in the last picture, as fractions of its width and height from the top left"""
+        ren, size, _ = self.last
+        co = vtk.vtkCoordinate(); co.SetCoordinateSystemToWorld(); co.SetValue(*[float(v) for v in point])
+        x, y = co.GetComputedDoubleDisplayValue(ren)
+        return x / size[0], 1 - y / size[1]
+
+    def camera(self):
+        """the last picture's camera: the unit vectors towards the viewer, to the viewer's right and up"""
+        cam = self.last[0].GetActiveCamera()
+        d = np.array(cam.GetDirectionOfProjection(), float)
+        right = np.cross(d, np.array(cam.GetViewUp(), float)); right /= np.linalg.norm(right)
+        return -d, right, np.cross(right, d)
+
     def where(self, u, v, w=0.0):
         """where a point of the face plate landed in the last picture, as fractions of its width and height from the top left"""
         ren, size, _ = self.last

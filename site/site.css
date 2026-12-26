@@ -296,7 +296,8 @@ img, picture { display: block; max-width: 100%; }
 .shot__plane { display: block; position: absolute; left: 0; top: 0; width: 1000px; transform-origin: 0 0; transform: scale(var(--k, 0)); pointer-events: none; }
 .shot__layer { display: block; position: absolute; left: 0; top: 0; transform-origin: 0 0; opacity: 0; visibility: hidden; transition: opacity 160ms, visibility 0s 160ms; }
 .shot__layer.is-on { opacity: 1; visibility: visible; transition: opacity 160ms; }
-.shot__layer--card { filter: brightness(0.93); }
+.shot__layer--card { filter: brightness(0.93); transition: none; }
+.shot__layer--card.is-on { transition: none; }
 @media (prefers-reduced-motion: reduce) { .shot__layer, .shot__layer.is-on { transition: none; } }
 
 /* The playing screen, drawn as the firmware draws it. One firmware pixel is --px. */
@@ -358,7 +359,29 @@ img, picture { display: block; max-width: 100%; }
 /* The demo: a card from the deck goes onto the device */
 .demo { align-items: start; }
 .demo .fox-feature__text { gap: var(--fox-space-7); }
-.deck { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--fox-space-3); max-width: 440px; }
+.deck { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--fox-space-3); max-width: 520px; }
+/* Until a card has been picked, the deck asks for it: the hint points down at the cards, and the cards step
+   forward one after another. */
+.fox .deck__hint { display: flex; align-items: center; gap: var(--fox-space-2); max-width: none; margin-bottom: calc(-1 * var(--fox-space-2)); color: var(--fox-text); font-size: 17px; line-height: 1.3; font-weight: 500; }
+.deck__hint::before { content: "\2193"; font-family: var(--font-mono); font-weight: 400; line-height: 1; }
+.deck--waiting .deck__card { animation: deck-step 3.2s ease-in-out infinite; }
+.deck--waiting .deck__card::after { animation: deck-edge 3.2s ease-in-out infinite; }
+.deck--waiting li:nth-child(2) .deck__card, .deck--waiting li:nth-child(2) .deck__card::after { animation-delay: 0.22s; }
+.deck--waiting li:nth-child(3) .deck__card, .deck--waiting li:nth-child(3) .deck__card::after { animation-delay: 0.44s; }
+.deck--waiting li:nth-child(4) .deck__card, .deck--waiting li:nth-child(4) .deck__card::after { animation-delay: 0.66s; }
+.deck--waiting .deck__card:hover, .deck--waiting .deck__card:focus-visible { animation: none; translate: 0 -6px; }
+.deck__card { transition: translate 160ms; }
+.deck__card:hover, .deck__card:focus-visible { translate: 0 -6px; }
+.deck__card[aria-pressed="true"]:hover { translate: none; }
+@keyframes deck-step { 0%, 26%, 100% { translate: 0 0; } 10% { translate: 0 -8px; } }
+@keyframes deck-edge { 0%, 26%, 100% { box-shadow: inset 0 0 0 var(--fox-hairline) var(--fox-line); } 10% { box-shadow: inset 0 0 0 2px var(--fox-text); } }
+.deck__hint:has(+ .deck--waiting)::before { animation: deck-point 1.6s ease-in-out infinite; }
+@keyframes deck-point { 0%, 100% { translate: 0 -2px; } 50% { translate: 0 3px; } }
+@media (prefers-reduced-motion: reduce) {
+  .deck--waiting .deck__card, .deck--waiting .deck__card::after, .deck__hint::before { animation: none !important; }
+  .deck--waiting .deck__card::after { box-shadow: inset 0 0 0 2px var(--fox-text); }
+  .deck__card { transition: none; }
+}
 .deck__card { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: 5.89% / 3.71%; background: transparent; cursor: pointer; }
 .deck__card .crd { transition: opacity 160ms; }
 .deck__card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 var(--fox-hairline) var(--fox-line); transition: box-shadow 160ms; }
@@ -368,7 +391,7 @@ img, picture { display: block; max-width: 100%; }
 .fox .deck__card:focus-visible { outline-offset: 3px; }
 .demo__status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fox-space-2) var(--fox-space-5); min-height: 20px; }
 .demo__status .fox-status { white-space: normal; }
-@media (scripting: none) { #demo-status, .deck { display: none; } }
+@media (scripting: none) { #demo-status, .deck, .deck__hint { display: none; } }
 
 .device { width: min(100%, (100svh - var(--fox-topbar-height) - 96px) * var(--w) / var(--h)); }
 @media (max-width: 719px) { .device { width: 100%; } }
@@ -380,7 +403,7 @@ img, picture { display: block; max-width: 100%; }
 /* Narrow screens: the name, the device, the cards right under it, then the words */
 @media (max-width: 719px) {
   .demo .fox-feature__text, .demo .fox-feature__text > div { display: contents; }
-  .demo .fox-display { order: -3; } .demo .device { order: -2; } .demo .deck, .demo .demo__status { order: -1; }
+  .demo .fox-display { order: -3; } .demo .device { order: -2; } .demo .deck__hint, .demo .deck, .demo .demo__status { order: -1; }
   .demo .deck { max-width: none; }
 }
 

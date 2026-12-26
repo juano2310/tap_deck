@@ -25,13 +25,30 @@ OUT = os.path.join(ROOT, "site", "img")
 PLANE = 1000.0                     # the page works in a plane this wide laid over each picture
 SCREEN = {"2.8": (480, 640), "3.5-lcdwiki": (480, 720), "3.5-waveshare": (480, 720)}   # the screen as the page draws it
 CARD = (540, 856)                  # the card as the page draws it
+STEPS = 18                         # pictures of the card on its way to the ledge
 
-# name, version, finish, view, render size, lighting and camera, framing, widths on the web, quality
+
+def way_down():
+    """How a card is put down, in steps: (how much of the way from the viewer's hand is left, mm above its rest).
+    It comes from the viewer's side, meets the plate a little over the ledge, then drops into the ledge."""
+    out = []
+    for i in range(STEPS + 1):
+        t = i / STEPS
+        if t < 0.7:
+            out.append(((1 - t / 0.7) ** 3, 8.0))            # quick at first, slow as it meets the plate
+        else:
+            b = (t - 0.7) / 0.3
+            out.append((0.0, 8.0 * (1 - b * b * (3 - 2 * b))))   # then the drop: slow, quick, slow
+    return out
+
+
+# name, version, finish, view, render size, lighting and camera, framing, widths on the web, quality.
+# place: the picture shows a card being put down; where the hand starts, in mm towards the viewer, to the right, down
 SHOTS = [
-    dict(name="hero", view="hero", size=(2240, 1260), kw=dict(shift=(-0.36, 0.02), zoom=1.06, key=2.3, fill=2.0), widths=(960, 1440, 1920), q=58),
+    dict(name="hero", view="hero", size=(2240, 1260), kw=dict(shift=(-0.36, 0.02), zoom=1.06, key=2.3, fill=2.0), widths=(960, 1440, 1920), q=58, place=(110, 50, 30)),
     dict(name="hero-tall", view="hero", size=(1200, 1500), kw=dict(shift=(0.0, -0.34), zoom=0.8, key=2.3, fill=2.0),
-         frame=("fit", 9 / 8, 0.05), out=(1080, 960), widths=(640, 1080), q=58),
-    dict(name="device", view="front", size=(2000, 1700), kw={}, frame=("crop", 0.012), widths=(800, 1200, 1800), q=60),
+         frame=("fit", 9 / 8, 0.05), out=(1080, 960), widths=(640, 1080), q=58, place=(110, 50, 30)),
+    dict(name="device", view="front", size=(2000, 1700), kw={}, frame=("crop", 0.012), widths=(800, 1200, 1800), q=60, place=(100, 40, 25)),
     dict(name="version-28", view="left", size=(1600, 1360), kw=dict(key=2.0, fill=1.8), frame=("fit", 8 / 7, 0.04, "versions"), widths=(480, 900), q=58),
     dict(name="version-35-lcdwiki", version="3.5-lcdwiki", view="left", size=(1600, 1360), kw=dict(key=2.0, fill=1.8),
          frame=("fit", 8 / 7, 0.04, "versions"), widths=(480, 900), q=58),
@@ -76,6 +93,14 @@ def shots():
             screen=[s.where(C.AA_U0, C.AA_V1, w), s.where(C.AA_U0 + C.AA_W, C.AA_V1, w), s.where(C.AA_U0 + C.AA_W, C.AA_V0, w), s.where(C.AA_U0, C.AA_V0, w)],
             card=[s.where(C.CARD_U0, C.CARD_V1, C.CARD_T), s.where(C.CARD_U0 + C.CARD_W, C.CARD_V1, C.CARD_T),
                   s.where(C.CARD_U0 + C.CARD_W, C.CARD_V0, C.CARD_T), s.where(C.CARD_U0, C.CARD_V0, C.CARD_T)])
+        if "place" in sh:                                      # the card's four corners at each step of being put down
+            towards, right, up = s.camera()
+            near, side, low = sh["place"]                      # where the hand starts: mm towards the viewer, to the right, down
+            start = towards * near + right * side - up * low
+            rest = [np.array(C.to_device(u, v, C.CARD_T), float) for u, v in ((C.CARD_U0, C.CARD_V1), (C.CARD_U0 + C.CARD_W, C.CARD_V1),
+                                                                             (C.CARD_U0 + C.CARD_W, C.CARD_V0), (C.CARD_U0, C.CARD_V0))]
+            up_face = (rest[0] - rest[3]) / C.CARD_H
+            corners["way"] = [dict(up=lift, off=left, card=[s.where_point(p + start * left + up_face * lift) for p in rest]) for left, lift in way_down()]
         s.render(work("render", sh["name"] + "-mask.png"), sh["view"], [s.screen(flat((255, 0, 255)))] + s.card(flat((0, 255, 0)), 1.0), size=sh["size"], **sh["kw"])
         json.dump(corners, open(work("render", sh["name"] + ".json"), "w"))
         print("rendered", sh["name"])
@@ -179,6 +204,12 @@ def encode():
         out[name] = dict(ratio=[im.width, im.height], kind="28" if version == "2.8" else "35", light=sh.get("finish") == "white",
                          screen=layer(px(corners["screen"]), screen_mask, SCREEN[version], to_plane),
                          card=layer(px(corners["card"]), card_mask, CARD, to_plane))
+        if "way" in corners:                                   # each step: where the card lies, and how much of its foot the ledge hides by then
+            rect = [(0, 0), (CARD[0], 0), (CARD[0], CARD[1]), (0, CARD[1])]
+            hidden = out[name]["card"]["cut"][2]
+            out[name]["card"]["way"] = [dict(m=css_matrix(homography(rect, [to_plane(p) for p in px(step["card"])])),
+                                             cut=round(max(0.0, hidden - step["up"] * CARD[1] / 85.6), 1) if step["off"] == 0 else 0.0)
+                                        for step in corners["way"]]
         print("%-22s %4d x %-4d  screen cut %s  card cut %s" % (name, im.width, im.height, out[name]["screen"]["cut"], out[name]["card"]["cut"]))
     json.dump(out, open(os.path.join(ROOT, "site", "shots.json"), "w", newline="\n"), indent=1)
     if os.path.exists(work("render", "back.png")):
