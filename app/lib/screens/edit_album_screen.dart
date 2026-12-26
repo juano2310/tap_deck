@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../model/album.dart';
 import '../services/album_lookup.dart';
+import '../widgets/fox_pane.dart';
 import '../widgets/fox_widgets.dart';
 
 /// Change what is printed: name, artist, cover address and the track list.
@@ -49,12 +50,7 @@ class _EditAlbumScreenState extends State<EditAlbumScreen> {
   @override
   Widget build(BuildContext context) {
     return FoxPage(
-      top: FoxTopBar(
-        left: Align(
-          alignment: Alignment.centerLeft,
-          child: FoxTextAction(label: 'Back', onTap: () => Navigator.of(context).pop()),
-        ),
-      ),
+      top: const FoxTopBar(left: FoxBack()),
       body: ListView(
         children: <Widget>[
           const Headline('Edit card.'),

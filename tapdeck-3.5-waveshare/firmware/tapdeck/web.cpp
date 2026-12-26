@@ -165,7 +165,7 @@ void handleWifi() {
 }
 
 void handleNetworks() {
-  int n = WiFi.scanNetworks();
+  int n = WiFi.scanNetworks(false, false, false, 120);     // 120 ms a channel: the screen stands still meanwhile
   String o = "[";
   for (int i = 0; i < n && i < 20; i++) {
     if (i) o += ",";

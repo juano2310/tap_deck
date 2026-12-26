@@ -12,6 +12,7 @@ import '../model/album.dart';
 import '../services/album_lookup.dart';
 import '../services/deck_client.dart';
 import '../theme/fox_theme.dart';
+import '../widgets/fox_pane.dart';
 import '../widgets/fox_widgets.dart';
 import 'edit_album_screen.dart';
 import 'program_screen.dart';
@@ -25,6 +26,17 @@ class CardScreen extends StatefulWidget {
 
   /// True right after the album was looked up.
   final bool fresh;
+
+  /// The name of the route to a card. Its argument is the album's link, which is how the
+  /// card list knows which card is open beside it.
+  static const String routeName = 'card';
+
+  static Route<void> route(AppController controller, Album album, {bool fresh = false}) {
+    return FoxFadeRoute<void>(
+      CardScreen(controller: controller, album: album, fresh: fresh),
+      settings: RouteSettings(name: routeName, arguments: album.link),
+    );
+  }
 
   @override
   State<CardScreen> createState() => _CardScreenState();
@@ -185,20 +197,22 @@ class _CardScreenState extends State<CardScreen> {
     final String? note = _note;
     final String room = widget.controller.deck?.roomName ?? '';
     return FoxPage(
+      measure: double.infinity,
       top: FoxTopBar(
-        left: Align(
-          alignment: Alignment.centerLeft,
-          child: FoxTextAction(label: 'Back', onTap: () => Navigator.of(context).pop()),
-        ),
+        left: const FoxBack(),
         right: FoxTextAction(label: 'Edit', onTap: _edit),
         busy: _busy,
       ),
-      body: ListView(
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(FoxSpace.page, 32, FoxSpace.page, 32),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
+      body: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints box) => FoxColumns(
+          // The artwork stands beside the rows when there is the width for it, and sooner
+          // when the pane is too low to show both one under the other.
+          breakAt: box.maxHeight < 900 ? 700 : 880,
+          leadShare: 0.55,
+          leadMax: 520 + 2 * FoxSpace.page,
+          lead: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(FoxSpace.page, 32, FoxSpace.page, 32),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
@@ -208,44 +222,47 @@ class _CardScreenState extends State<CardScreen> {
                 ],
               ),
             ),
-          ),
-          if (note != null) BodyText(note),
-          const SectionLabel('Card', trailing: '54 \u00D7 85.6 mm'),
-          IndexRow(
-            index: 1,
-            title: 'Program a card',
-            detail: '${_album.service.label} ${_album.kind}',
-            onTap: () => Navigator.of(context).push(
-              FoxFadeRoute<void>(ProgramScreen(controller: widget.controller, album: _album)),
+          ],
+          sideTop: const SizedBox(height: 32),
+          side: <Widget>[
+            if (note != null) BodyText(note),
+            const SectionLabel('Card', trailing: '54 \u00D7 85.6 mm'),
+            IndexRow(
+              index: 1,
+              title: 'Program a card',
+              detail: '${_album.service.label} ${_album.kind}',
+              onTap: () => Navigator.of(context).push(
+                FoxFadeRoute<void>(ProgramScreen(controller: widget.controller, album: _album)),
+              ),
             ),
-          ),
-          const Hairline(),
-          IndexRow(
-            index: 2,
-            title: 'Save print files',
-            detail: 'Front and back \u00B7 PNG \u00B7 ${CardLayout.dpi} dpi',
-            onTap: _busy ? null : _export,
-          ),
-          const Hairline(),
-          IndexRow(
-            index: 3,
-            title: 'Background',
-            detail: _ground ? 'Printed black, for white cards' : 'Left clear, for black cards',
-            trailing: _ground ? 'On' : 'Off',
-            onTap: () => setState(() => _ground = !_ground),
-          ),
-          const Hairline(),
-          IndexRow(
-            index: 4,
-            title: 'Play now',
-            detail: room.isEmpty ? 'No room chosen on the device' : room,
-            onTap: _busy ? null : _playNow,
-          ),
-          const Hairline(),
-          IndexRow(index: 5, title: 'Remove', detail: 'Forget this card', onTap: _remove),
-          const Hairline(),
-          if (error != null) AlertStrip(message: error, onDismiss: () => setState(() => _error = null)),
-        ],
+            const Hairline(),
+            IndexRow(
+              index: 2,
+              title: 'Save print files',
+              detail: 'Front and back \u00B7 PNG \u00B7 ${CardLayout.dpi} dpi',
+              onTap: _busy ? null : _export,
+            ),
+            const Hairline(),
+            IndexRow(
+              index: 3,
+              title: 'Background',
+              detail: _ground ? 'Printed black, for white cards' : 'Left clear, for black cards',
+              trailing: _ground ? 'On' : 'Off',
+              onTap: () => setState(() => _ground = !_ground),
+            ),
+            const Hairline(),
+            IndexRow(
+              index: 4,
+              title: 'Play now',
+              detail: room.isEmpty ? 'No room chosen on the device' : room,
+              onTap: _busy ? null : _playNow,
+            ),
+            const Hairline(),
+            IndexRow(index: 5, title: 'Remove', detail: 'Forget this card', onTap: _remove),
+            const Hairline(),
+            if (error != null) AlertStrip(message: error, onDismiss: () => setState(() => _error = null)),
+          ],
+        ),
       ),
     );
   }

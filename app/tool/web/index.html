@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Replaced by the value of `--base-href` when the app is built. -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta name="description" content="Makes and programs the album cards for the Tap Deck, and sets the device up.">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0a0a09">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Tap Deck">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <title>Tap Deck</title>
+  <link rel="manifest" href="manifest.json">
+
+  <!-- What shows while the app loads: the app's own top bar, a title and its one-pixel progress line.
+       It goes away when the app has drawn its first frame. -->
+  <style>
+    html, body { height: 100%; margin: 0; background: #0a0a09; }
+    #loading { position: fixed; inset: 0; background: #0a0a09; color: #f2f1ec; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; transition: opacity 160ms; }
+    #loading.done { opacity: 0; pointer-events: none; }
+    #loading .bar { height: 52px; display: flex; align-items: center; padding: 0 24px; border-bottom: 1px solid #2a2a27; font-size: 15px; font-weight: 700; letter-spacing: 3.2px; }
+    #loading h1 { margin: 40px 24px 24px; font-size: 26px; line-height: 1.1; font-weight: 500; letter-spacing: -0.6px; }
+    #loading .line { position: relative; height: 1px; background: #2a2a27; overflow: hidden; }
+    #loading .line::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; background: #f2f1ec; animation: line 1.6s linear infinite; }
+    #loading p { margin: 24px; max-width: 34em; color: #8e8d86; font-size: 15px; line-height: 1.45; }
+    #loading a { color: #f2f1ec; }
+    @keyframes line { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+    @media (prefers-reduced-motion: reduce) { #loading .line::after { animation: none; transform: translateX(75%); } #loading { transition: none; } }
+  </style>
+</head>
+<body>
+  <div id="loading" role="status">
+    <div class="bar">TAP DECK</div>
+    <h1>Loading the app.</h1>
+    <div class="line"></div>
+    <p id="slow" hidden>This is taking longer than usual. <a href="">Load it again</a>.</p>
+    <noscript><p>The app needs JavaScript.</p></noscript>
+  </div>
+  <script>
+    (function () {
+      var loading = document.getElementById('loading');
+      var slow = setTimeout(function () { document.getElementById('slow').hidden = false; }, 20000);
+      window.addEventListener('flutter-first-frame', function () {
+        clearTimeout(slow);
+        loading.className = 'done';
+        setTimeout(function () { loading.remove(); }, 200);
+      });
+    })();
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

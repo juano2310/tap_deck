@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tap Deck. Albums you can hold.</title>
+<meta name="description" content="Tap Deck plays an album on your Sonos speakers when you tap its card. A touchscreen, an NFC reader and a 3D-printed case that you build yourself.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a0a09">
+<link rel="canonical" href="%SITE_URL%">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.png" type="image/png" sizes="48x48">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Tap Deck">
+<meta property="og:title" content="Tap Deck. Albums you can hold.">
+<meta property="og:description" content="Tap a card and the album starts on your Sonos speakers. Build it yourself.">
+<meta property="og:url" content="%SITE_URL%">
+<meta property="og:image" content="%SITE_URL%img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A small black console with an album cover on its screen and a matching card on its ledge.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="fonts/inter-medium.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+<script type="application/json" id="albums">%ALBUMS%</script>
+<script type="application/json" id="shots">%SHOTS%</script>
+<script src="site.js" defer></script>
+<script type="speculationrules">{"prefetch":[{"where":{"or":[{"href_matches":"%BASE%app/"},{"href_matches":"%BASE%install/"}]},"eagerness":"moderate"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Tap Deck","url":"%SITE_URL%","description":"An NFC album player for Sonos that you build yourself."}</script>
+</head>
+<body class="fox">
+<a class="skip fox-button fox-button--filled" href="#main">Skip to the content</a>
+
+<header class="fox-sitenav">
+  <a class="fox-wordmark" href="./" aria-label="Tap Deck, home">Tap Deck</a>
+  <nav aria-label="Sections">
+    <ul class="fox-sitenav__links">
+      <li><a href="#demo">Demo</a></li>
+      <li><a href="#cards">Cards</a></li>
+      <li><a href="#hardware">Hardware</a></li>
+      <li><a href="#build">Build</a></li>
+      <li><a href="#firmware">Firmware</a></li>
+    </ul>
+  </nav>
+  <a class="fox-action fox-sitenav__end" href="app/" data-app>Connect</a>
+</header>
+
+<main id="main">
+  <section class="fox-hero" aria-labelledby="hero-title">
+    <div class="fox-media hero__media">
+      <div class="shot hero__shot" data-shot="hero">
+        <picture>
+          <source media="(max-aspect-ratio: 1/1)" type="image/avif" srcset="img/hero-tall-640.avif 640w, img/hero-tall-1080.avif 1080w" sizes="100vw">
+          <source media="(max-aspect-ratio: 1/1)" type="image/webp" srcset="img/hero-tall-640.webp 640w, img/hero-tall-1080.webp 1080w" sizes="100vw">
+          <source type="image/avif" srcset="img/hero-960.avif 960w, img/hero-1440.avif 1440w, img/hero-1920.avif 1920w" sizes="100vw">
+          <source type="image/webp" srcset="img/hero-960.webp 960w, img/hero-1440.webp 1440w, img/hero-1920.webp 1920w" sizes="100vw">
+          <img src="img/hero-1440.webp" width="2240" height="1260" alt="A Tap Deck: a small black console with a touchscreen on the left and a ledge for a card on the right. Album cards take turns on the ledge, and the screen shows what is playing." fetchpriority="high" decoding="async">
+        </picture>
+      </div>
+    </div>
+    <div class="fox-hero__body">
+      <span class="fox-label">NFC album player for Sonos</span>
+      <h1 class="fox-display" id="hero-title">Albums you<br>can hold.</h1>
+      <p class="hero__lede">Tap a card and the album starts on your speakers. Leave the card on the ledge while it plays.</p>
+      <a class="fox-button fox-button--filled" href="#demo">Try it</a>
+    </div>
+  </section>
+
+  <section class="fox-feature demo" id="demo" aria-labelledby="demo-title">
+    <div class="fox-feature__text">
+      <h2 class="fox-display" id="demo-title">Pick a card.</h2>
+      <div>
+        <p>Each card holds one album. The reader takes the link, the speaker starts the album, and the screen shows what is playing. The keys on the screen work too.</p>
+        <ul class="deck" id="deck" aria-label="Cards"></ul>
+        <span id="hint-deck" hidden>Puts this card on the device.</span><span id="hint-ledge" hidden>Takes this card off the ledge.</span>
+        <div class="demo__status"><span class="fox-status fox-status--off" id="demo-status" role="status">Ready. Tap a card.</span><noscript><span class="fox-status fox-status--alert">The demo needs JavaScript</span></noscript></div>
+      </div>
+      <span class="fox-label">Lift the card and the music goes on, as on the device</span>
+    </div>
+    <div class="device shot" id="device" data-shot="device">
+      <picture><source type="image/avif" srcset="img/device-800.avif 800w, img/device-1200.avif 1200w, img/device-1800.avif 1800w" sizes="(min-width: 720px) 58vw, 100vw"><source type="image/webp" srcset="img/device-800.webp 800w, img/device-1200.webp 1200w, img/device-1800.webp 1800w" sizes="(min-width: 720px) 58vw, 100vw"><img src="img/device-1200.webp" width="1582" height="1445" alt="The Tap Deck from the front: its screen on the left says Tap a card, and the place for a card on the right is empty." loading="lazy" decoding="async"></picture>
+    </div>
+  </section>
+
+  <section class="fox-feature" id="cards" aria-labelledby="cards-title">
+    <div class="fox-feature__text">
+      <h2 class="fox-display" id="cards-title">Make the cards.</h2>
+      <div>
+        <p>Paste an album's share link into the app. It finds the cover, the artist and the songs, and lays out both sides of the card for printing.</p>
+      </div>
+      <span class="fox-label">54 by 85.6 mm, front and back, 600 dpi</span>
+    </div>
+    <div class="fox-media fox-media--16x9 cards" role="img" aria-label="Album cards in a row. The first shows its front: the cover, the title and the artist. The second shows its back: the songs in order. Two more fronts follow.">
+      <div class="cards__row" id="cards-row" aria-hidden="true"></div>
+    </div>
+  </section>
+  <ol class="rows" aria-label="How a card is made">
+    <li class="fox-index-row fox-index-row--static"><span class="fox-index-row__num">01</span><span class="fox-index-row__main"><span class="fox-index-row__title">Paste a link.</span><span class="fox-index-row__detail">Spotify, Apple Music, Tidal or Deezer</span></span></li>
+    <li class="fox-index-row fox-index-row--static"><span class="fox-index-row__num">02</span><span class="fox-index-row__main"><span class="fox-index-row__title">Print both sides.</span><span class="fox-index-row__detail">Two pictures, sized for a UV printer</span></span></li>
+    <li class="fox-index-row fox-index-row--static"><span class="fox-index-row__num">03</span><span class="fox-index-row__main"><span class="fox-index-row__title">Write the card.</span><span class="fox-index-row__detail">With the phone app, or on the device's reader</span></span></li>
+  </ol>
+  <div class="actions"><a class="fox-button" href="app/" data-app>Open the app</a></div>
+  <p class="covers-note" id="covers-note" hidden></p>
+
+  <section class="fox-feature" id="hardware" aria-labelledby="hardware-title">
+    <div class="fox-feature__text">
+      <h2 class="fox-display" id="hardware-title">Print the case.</h2>
+      <div>
+        <p>Every part prints without supports. The face plate hooks under the top edge and two screws come up through the base, so no screw shows from the front.</p>
+      </div>
+      <span class="fox-label">Bambu H2D project files, STL and STEP</span>
+    </div>
+    <div class="fox-media fox-media--16x9">
+      <picture>
+          <source type="image/avif" srcset="img/case-back-960.avif 960w, img/case-back-1600.avif 1600w" sizes="(min-width: 720px) 58vw, 100vw">
+          <source type="image/webp" srcset="img/case-back-960.webp 960w, img/case-back-1600.webp 1600w" sizes="(min-width: 720px) 58vw, 100vw">
+          <img src="img/case-back-1600.webp" width="2240" height="1260" alt="The case from behind: a wedge with rounded corners and a USB-C socket low on its back." loading="lazy" decoding="async">
+        </picture>
+    </div>
+  </section>
+  <span class="fox-section-label" id="versions-label">Three boards, one body</span>
+  <ul class="fox-tiles" aria-labelledby="versions-label">
+    <li><a class="fox-tile tile--version" href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-2.8#readme">
+      <span class="fox-media"><span class="shot" data-shot="version-28" data-album="3"><picture><source type="image/avif" srcset="img/version-28-480.avif 480w, img/version-28-900.avif 900w" sizes="(min-width: 720px) 31vw, 100vw"><source type="image/webp" srcset="img/version-28-480.webp 480w, img/version-28-900.webp 900w" sizes="(min-width: 720px) 31vw, 100vw"><img src="img/version-28-900.webp" width="1384" height="1211" alt="The version with the 2.8 inch screen: the screen is smaller than the card beside it." loading="lazy" decoding="async"></picture></span></span>
+      <span class="tile__caption"><span class="fox-tile__name">2.8 inch</span><span class="fox-tile__arrow" aria-hidden="true">&rarr;</span></span>
+      <span class="fox-status fox-status--ok">Firmware starts on the board</span>
+    </a></li>
+    <li><a class="fox-tile tile--version" href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-3.5-lcdwiki#readme">
+      <span class="fox-media"><span class="shot" data-shot="version-35-lcdwiki" data-album="0"><picture><source type="image/avif" srcset="img/version-35-lcdwiki-480.avif 480w, img/version-35-lcdwiki-900.avif 900w" sizes="(min-width: 720px) 31vw, 100vw"><source type="image/webp" srcset="img/version-35-lcdwiki-480.webp 480w, img/version-35-lcdwiki-900.webp 900w" sizes="(min-width: 720px) 31vw, 100vw"><img src="img/version-35-lcdwiki-900.webp" width="1384" height="1211" alt="The version for the LCDwiki board: a 3.5 inch screen in the same case." loading="lazy" decoding="async"></picture></span></span>
+      <span class="tile__caption"><span class="fox-tile__name">3.5 inch, LCDwiki</span><span class="fox-tile__arrow" aria-hidden="true">&rarr;</span></span>
+      <span class="fox-status fox-status--alert">Builds. Not run on a board yet</span>
+    </a></li>
+    <li><a class="fox-tile tile--version" href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-3.5-waveshare#readme">
+      <span class="fox-media"><span class="shot" data-shot="version-35-waveshare" data-album="2"><picture><source type="image/avif" srcset="img/version-35-waveshare-480.avif 480w, img/version-35-waveshare-900.avif 900w" sizes="(min-width: 720px) 31vw, 100vw"><source type="image/webp" srcset="img/version-35-waveshare-480.webp 480w, img/version-35-waveshare-900.webp 900w" sizes="(min-width: 720px) 31vw, 100vw"><img src="img/version-35-waveshare-900.webp" width="1384" height="1211" alt="The version for the Waveshare board: a 3.5 inch screen in the same case." loading="lazy" decoding="async"></picture></span></span>
+      <span class="tile__caption"><span class="fox-tile__name">3.5 inch, Waveshare</span><span class="fox-tile__arrow" aria-hidden="true">&rarr;</span></span>
+      <span class="fox-status fox-status--alert">Builds. Not run on a board yet</span>
+    </a></li>
+  </ul>
+
+  <section class="fox-invert band" aria-labelledby="finish-title">
+    <div class="fox-feature">
+      <div class="fox-feature__text">
+        <h2 class="fox-display" id="finish-title">Black or white.</h2>
+        <div>
+          <p>The artwork for the face comes in light ink for a black plate and in dark ink for a white one. Both sets are in the print files.</p>
+        </div>
+        <span class="fox-label">Matte PLA, UV-printed face</span>
+      </div>
+      <div class="fox-media fox-media--16x9">
+        <div class="shot" data-shot="case-white" data-album="1"><picture><source type="image/avif" srcset="img/case-white-960.avif 960w, img/case-white-1600.avif 1600w" sizes="(min-width: 720px) 58vw, 100vw"><source type="image/webp" srcset="img/case-white-960.webp 960w, img/case-white-1600.webp 1600w" sizes="(min-width: 720px) 58vw, 100vw"><img src="img/case-white-1600.webp" width="2373" height="1335" alt="The same device printed in white, with dark lettering on its face." loading="lazy" decoding="async"></picture></div>
+      </div>
+    </div>
+    <span class="fox-section-label" id="spec-label">Specifications</span>
+    <dl class="spec" aria-labelledby="spec-label">
+      <div><dt>Size</dt><dd>152 &times; 97 &times; 109 mm, on 3 mm feet. Face at 50&deg;</dd></div>
+      <div><dt>Screen</dt><dd>2.8 inch touch, 240 &times; 320. Or 3.5 inch, 320 &times; 480</dd></div>
+      <div><dt>Reader</dt><dd>PN532, 13.56 MHz</dd></div>
+      <div><dt>Cards</dt><dd>NTAG213, 215 or 216, credit card size</dd></div>
+      <div><dt>Music</dt><dd>Spotify, Apple Music, Tidal or Deezer, from the account in your Sonos app</dd></div>
+      <div><dt>Network</dt><dd>Wi-Fi, straight to the speakers. No server in between</dd></div>
+      <div><dt>Updates</dt><dd>Over Wi-Fi or Bluetooth, from the app</dd></div>
+      <div><dt>Power</dt><dd>USB-C, at the back</dd></div>
+      <div><dt>Print</dt><dd>Body 3 h 40 min, 166 g. Plate and ledge 1 h 19 min, 61 g. Sliced for a Bambu H2D</dd></div>
+    </dl>
+  </section>
+
+  <section class="band" id="build" aria-labelledby="build-title">
+    <span class="fox-section-label">Build</span>
+    <div class="band__head">
+      <h2 class="fox-title" id="build-title">Build one.</h2>
+      <p>Everything is in the repository: the firmware, the case, the print files and the app.</p>
+    </div>
+    <ol class="rows">
+      <li><a class="fox-index-row" href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-2.8#parts"><span class="fox-index-row__num">01</span><span class="fox-index-row__main"><span class="fox-index-row__title">Get the parts.</span><span class="fox-index-row__detail">A screen board, a reader, a USB-C ribbon, eleven screws, four feet</span></span><span class="fox-index-row__arrow" aria-hidden="true">&rarr;</span></a></li>
+      <li><a class="fox-index-row" href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-2.8#printing"><span class="fox-index-row__num">02</span><span class="fox-index-row__main"><span class="fox-index-row__title">Print the case.</span><span class="fox-index-row__detail">Body, face plate and card ledge</span></span><span class="fox-index-row__arrow" aria-hidden="true">&rarr;</span></a></li>
+      <li><a class="fox-index-row" href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-2.8#assembly"><span class="fox-index-row__num">03</span><span class="fox-index-row__main"><span class="fox-index-row__title">Put it together.</span><span class="fox-index-row__detail">Four wires to the reader, then the screws</span></span><span class="fox-index-row__arrow" aria-hidden="true">&rarr;</span></a></li>
+      <li><a class="fox-index-row" href="install/"><span class="fox-index-row__num">04</span><span class="fox-index-row__main"><span class="fox-index-row__title">Install the firmware.</span><span class="fox-index-row__detail">From this site, over USB</span></span><span class="fox-index-row__arrow" aria-hidden="true">&rarr;</span></a></li>
+      <li><a class="fox-index-row" href="app/" data-app><span class="fox-index-row__num">05</span><span class="fox-index-row__main"><span class="fox-index-row__title">Set it up.</span><span class="fox-index-row__detail">Wi-Fi over Bluetooth. Chrome, Edge or the phone app</span></span><span class="fox-index-row__arrow" aria-hidden="true">&rarr;</span></a></li>
+    </ol>
+    <div class="actions"><a class="fox-button fox-button--filled" href="install/">Install firmware</a><a class="fox-button" href="https://github.com/juano2310/tap_deck">View on GitHub</a></div>
+    <span class="fox-section-label" id="state-label">Where it stands</span>
+    <dl class="spec" aria-labelledby="state-label">
+      <div><dt>Case</dt><dd>Checked in CAD and in the slicer. The body in its present form has not been printed yet.</dd></div>
+      <div><dt>2.8 inch</dt><dd>The firmware starts on the board. The reader, the touch keys and a speaker have not been tried on it yet.</dd></div>
+      <div><dt>3.5 inch</dt><dd>Both firmwares build. Neither has run on a board.</dd></div>
+      <div><dt>Updates, Bluetooth</dt><dd>Run in tests on a PC. Not yet on a board.</dd></div>
+      <div><dt>App</dt><dd>The web and Android builds are made by GitHub Actions. The iPhone build has not been made.</dd></div>
+    </dl>
+  </section>
+
+  <section id="firmware" aria-labelledby="firmware-title">
+    <div class="fox-news__head">
+      <h2 class="fox-title" id="firmware-title">Firmware</h2>
+      <a class="fox-action" href="https://github.com/juano2310/tap_deck/releases">All releases &rarr;</a>
+    </div>
+    <p class="news__note">The app shows which version is installed and installs a new one over Wi-Fi or Bluetooth. The device checks each file before it switches, and goes back to the old version if the new one does not stay up.</p>
+    <div class="news__rows">
+<!-- releases:start -->
+      <a class="fox-news__row" href="https://github.com/juano2310/tap_deck/releases"><span class="fox-news__date">Releases</span><span class="fox-news__title">Every version is on GitHub.</span><span class="fox-news__more">Open &rarr;</span></a>
+<!-- releases:end -->
+    </div>
+  </section>
+</main>
+
+<footer class="fox-footer">
+  <div class="footer__lead">
+    <span class="fox-wordmark">Tap Deck</span>
+    <p>An NFC album player for Sonos that you build yourself.</p>
+  </div>
+  <ul class="fox-footer__col">
+    <li class="fox-label">On this page</li>
+    <li><a href="#demo">Demo</a></li>
+    <li><a href="#cards">Cards</a></li>
+    <li><a href="#hardware">Hardware</a></li>
+    <li><a href="#build">Build</a></li>
+    <li><a href="#firmware">Firmware</a></li>
+  </ul>
+  <ul class="fox-footer__col">
+    <li class="fox-label">Guides</li>
+    <li><a href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-2.8#readme">2.8 inch</a></li>
+    <li><a href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-3.5-lcdwiki#readme">3.5 LCDwiki</a></li>
+    <li><a href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-3.5-waveshare#readme">3.5 Waveshare</a></li>
+    <li><a href="https://github.com/juano2310/tap_deck/tree/main/app#readme">The app</a></li>
+    <li><a href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-2.8#what-has-been-checked-and-what-has-not">What has been tested</a></li>
+  </ul>
+  <ul class="fox-footer__col">
+    <li class="fox-label">Project</li>
+    <li><a href="https://github.com/juano2310/tap_deck">GitHub</a></li>
+    <li><a href="https://github.com/juano2310/tap_deck/releases">Releases</a></li>
+    <li><a href="install/">Install firmware</a></li>
+    <li><a href="app/" data-app>Open the app</a></li>
+  </ul>
+  <p class="fox-footer__legal fox-label">Tap Deck is an independent project. Sonos, Spotify, Apple Music, Tidal and Deezer are trademarks of their owners. The album covers come from Apple Music and belong to their owners.</p>
+</footer>
+</body>
+</html>

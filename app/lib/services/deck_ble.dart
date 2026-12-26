@@ -30,6 +30,11 @@ abstract class DeckLink {
   /// Completes when the connection is gone.
   Future<void> get closed;
 
+  /// Asks for a quicker connection while a lot is sent, and for the usual one afterwards. The
+  /// device has one radio for Bluetooth and Wi-Fi, so a quick connection the whole time costs it
+  /// its network. Does nothing where the system does not let an app ask.
+  Future<void> hurry(bool on);
+
   Future<void> close();
 }
 
@@ -247,6 +252,7 @@ class DeckBle {
       },
     );
     try {
+      await link.hurry(true);
       await _send(DeckUuids.command, <int>['X'.codeUnitAt(0)]); // drop what an interrupted update left behind
       final Map<String, Object?> ready = await _ask(
         'U',
@@ -288,6 +294,9 @@ class DeckBle {
       rethrow;
     } finally {
       await sub.cancel();
+      if (!_gone) {
+        await link.hurry(false);
+      }
     }
   }
 

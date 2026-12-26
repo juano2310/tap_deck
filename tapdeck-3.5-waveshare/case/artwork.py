@@ -2,8 +2,8 @@
 
 The face has three things on it: a label over the screen, the name under it, and the card zone
 drawn like the NFC area on the Fox One case: corner marks round the place the card rests, the
-reader's antenna as a faint ghost where it really is, an album card as the mark in the middle of
-it, and arrows running down to the ledge.
+reader's antenna as a faint ghost where it really is, the logo's tap sign (a ring with waves on both sides) in
+the middle of it, and arrows running down to the ledge. The logo is drawn by assets/logo/logo.py.
 
     python artwork.py            # writes out/uv/ and the textures the renders use
 
@@ -27,7 +27,9 @@ from fontTools.pens.transformPen import TransformPen
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "..", "assets", "logo"))
 import case as C
+import logo as L
 
 FONTS = os.path.join(HERE, "..", "..", "assets", "fonts")
 W, H = C.PLATE_W, C.PLATE_H
@@ -43,12 +45,12 @@ NAME_EM, NAME_TRACK = 5.6, 1.1         # the name: capitals 4.1 mm (they were 2.
 LABEL_RISE = 6.0                       # label baseline above the top edge of the screen and card
 NAME_DROP = 10.6                       # name baseline below the bottom edge of the screen
 LINE = 0.3                             # every line (0.25 was the thinnest that printed on the Fox One case)
-MARK_LINE = 0.45                       # the album card's own outline
+MARK_LINE = 0.45                       # the arrows
 BRACKET_OUT = 1.6                      # corner marks sit this far outside the card, so they frame a resting card
 BRACKET_ARM = 7.0
 COIL = (39.3, 37.0)                    # the PN532's antenna loop, which runs just inside the board's edge
 COIL_TURNS, COIL_PITCH = 3, 1.1
-MARK_W = 17.0                          # the album card in the middle, drawn in a real card's proportions
+SIGN_W, SIGN_PEN = 14.0, 0.6           # the tap sign in the middle: its width, and the pen it is drawn with
 CLEAR = 0.8                            # the ghost keeps this far from everything else
 DPI = 1200
 MIN_CAP, MIN_LINE = 1.5, 0.25
@@ -178,22 +180,11 @@ def build():
         k = i * COIL_PITCH
         ring(ax - COIL[0] / 2 + k, ay - COIL[1] / 2 + k, ax + COIL[0] / 2 - k, ay + COIL[1] / 2 - k, 2.2, "faint", "antenna ghost", t=MIN_LINE)
     inner = (ax - COIL[0] / 2 + k + MIN_LINE, ay - COIL[1] / 2 + k + MIN_LINE, ax + COIL[0] / 2 - k - MIN_LINE, ay + COIL[1] / 2 - k - MIN_LINE)
-    # the mark: an album card, in a real card's proportions, on the antenna
-    mw, mh = MARK_W, MARK_W * C.CARD_H / C.CARD_W
-    mx, my = ax - mw / 2, ay - mh / 2
-    assert mx - CLEAR >= inner[0] and my - CLEAR >= inner[1] and my + mh + CLEAR <= inner[3], "the mark does not fit inside the antenna ghost"
-    ring(mx, my, mx + mw, my + mh, 3.18 * mw / C.CARD_W, "text", "mark: card", t=MARK_LINE)
-    m = 2.2                                                # the cover: a square with a record on it
-    cs = mw - 2 * m
-    ring(mx + m, my + m, mx + m + cs, my + m + cs, 0, "muted", "mark: cover")
-    rx, ry = mx + mw / 2, my + m + cs / 2
-    circle_ring(rx, ry, cs / 2 - 1.5, "text", "mark: record")
-    circle_ring(rx, ry, 1.7, "muted", "mark: record label")
-    add(circle(rx, ry, 0.5), "text", (rx - 0.5, ry - 0.5, rx + 0.5, ry + 0.5), "mark: spindle", line=1.0)
-    ty = my + m + cs + 2.4                                 # the track list: three short lines
-    for i, frac in enumerate((1.0, 0.62, 0.8)):
-        line(mx + m, ty + i * 2.3, mx + m + cs * frac, ty + i * 2.3, "muted", "mark: track line")
-    assert ty + 2 * 2.3 + LINE / 2 <= my + mh - 1.6, "the track lines run off the card"
+    # the logo's tap sign in the middle of the antenna, drawn with a lighter pen than on the logo's card.
+    # No card is drawn round it: the card here is the one that gets put down
+    sh = L.sign_size(SIGN_W, SIGN_PEN)[0]
+    assert ax - SIGN_W / 2 - CLEAR >= inner[0] and ay - sh / 2 - CLEAR >= inner[1] and ay + sh / 2 + CLEAR <= inner[3], "the tap sign does not fit inside the antenna ghost"
+    add(L.sign_path(ax, ay, SIGN_W, SIGN_PEN), "text", (ax - SIGN_W / 2, ay - sh / 2, ax + SIGN_W / 2, ay + sh / 2), "mark: tap sign", line=SIGN_PEN, hollow=True)
     # arrows from the antenna down to the ledge, brightening on the way
     aw, ah, pitch = 9.0, 3.2, 4.4
     a0 = ay + COIL[1] / 2 + 3.2

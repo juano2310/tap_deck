@@ -6,6 +6,7 @@
 namespace ble {
 
 void begin();
+bool connected();             // a phone or computer is linked right now
 std::string pairingCode();     // "123 456" while a new phone is pairing, otherwise empty
 
 }  // namespace ble

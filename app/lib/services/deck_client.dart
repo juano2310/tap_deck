@@ -140,8 +140,8 @@ class DeckClient {
 
   Future<Object?> _post(String path, Map<String, String> fields) => _read(_client.post(_uri(path), body: fields));
 
-  Future<DeckStatus> status() async {
-    final Object? body = await _read(_client.get(_uri('/api/status')));
+  Future<DeckStatus> status({Duration limit = const Duration(seconds: 6)}) async {
+    final Object? body = await _read(_client.get(_uri('/api/status')), limit: limit);
     if (body is! Map<String, Object?>) {
       throw DeckException('$host is not a Tap Deck.');
     }

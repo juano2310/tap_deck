@@ -109,6 +109,8 @@ void main() {
     expect(find.text('LINKED'), findsOneWidget);
     expect(find.text('Version 0.2.1 is available.'), findsOneWidget);
     await tester.tap(find.text('LIST NETWORKS'));
+    // Cancelling a stream subscription finishes outside the test's fake clock, so give it real time.
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pumpAndSettle();
     expect(find.text('caf\u00E9'), findsOneWidget);
   });

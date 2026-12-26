@@ -1,0 +1,15 @@
+/* Tap Deck web site.
+   Part 1 is the Fox One design system as it stands: its tokens and its component classes, unchanged.
+   Part 2, at the end, is what this site adds. tools/site_css.py puts the parts together from site/src. */
+
+@font-face { font-family: "Inter"; font-weight: 400; font-style: normal; font-display: swap; src: url(fonts/inter-regular.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 500; font-style: normal; font-display: swap; src: url(fonts/inter-medium.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 700; font-style: normal; font-display: swap; src: url(fonts/inter-bold.woff2) format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-style: normal; font-display: swap; src: url(fonts/jetbrains-mono-regular.woff2) format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 500; font-style: normal; font-display: swap; src: url(fonts/jetbrains-mono-medium.woff2) format("woff2"); }
+/* Arial set to Inter's measures, so the page does not jump when Inter arrives */
+@font-face { font-family: "Inter Fallback"; src: local("Arial"); size-adjust: 107.4%; ascent-override: 90.2%; descent-override: 22.48%; line-gap-override: 0%; }
+
+/* ==========================================================================
+   Part 1. Fox One: tokens.css, then components/bundle.css
+   ========================================================================== */
