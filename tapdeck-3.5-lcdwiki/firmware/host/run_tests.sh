@@ -15,6 +15,9 @@ check "card data round trip" "$(./host ndef 'https://open.spotify.com/album/6wiU
 
 out="${TMPDIR:-/tmp}/tapdeck35-screens"
 mkdir -p "$out"
+./host art ../../../assets/demo/cover.jpg "$out/whole.ppm" > /dev/null
+check "cover that arrives in pieces" "$(./host art ../../../assets/demo/cover.jpg "$out/pieces.ppm" pieces)" "rc=0"
+check "and looks the same" "$(cmp "$out/whole.ppm" "$out/pieces.ppm" 2>&1)" ""
 ./host ui "$out" ../../../assets/demo/cover.jpg
 echo "screens drawn to $out (PPM files)"
 exit $fail

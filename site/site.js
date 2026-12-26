@@ -16,7 +16,7 @@
       .catch(() => {});
   }
 
-  // ---- Connect: start fetching the app when the pointer or the keyboard reaches a link to it
+  // ---- Design your card: start fetching the app when the pointer or the keyboard reaches a link to it
   let warmed = false;
   const warm = () => {
     if (warmed) return;

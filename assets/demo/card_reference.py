@@ -77,10 +77,37 @@ def front(album, cover):
     c.text(CARD_W - M, FOOT_BASE, "%d TRACKS  %d MIN" % (len(album["tracks"]), round(total / 60)), lab, MUTED, track=0.3, right=True)
     return c.im
 
+def described(c, album):
+    """The back when the songs do not fit. Its text is made in app/lib/card/card_about.dart; here it is given."""
+    lab, body, small = c.font("JetBrainsMono-Medium.ttf", 2.0), c.font("Inter-Regular.otf", 2.9), c.font("Inter-Regular.otf", 2.3)
+    c.text(M, 6.4, "ABOUT", lab, MUTED, track=0.3)
+    c.text(CARD_W - M, 6.4, "%d TRACKS" % len(album["tracks"]), lab, MUTED, track=0.3, right=True)
+    c.rule(8.6)
+    y = 8.6 + 5.4
+    lines = wrap(c, body, album["about"], CARD_W - 2 * M, 8)
+    for i, l in enumerate(lines):
+        c.text(M, y + 4.2 * i, l, body, TEXT, max_w=CARD_W - 2 * M)
+    y += 4.2 * (len(lines) - 1) + 7.4
+    c.text(M, y, "Includes songs like:", body, MUTED)
+    y += 6.0
+    named = any(len(s) > 1 for s in album["best"])
+    for s in album["best"][:5]:
+        if y + (3.3 if named else 0) > FOOT_RULE - 2.4:
+            break
+        c.text(M, y, s[0], body, TEXT, max_w=CARD_W - 2 * M)
+        if named:
+            c.text(M, y + 3.3, s[1], small, MUTED, max_w=CARD_W - 2 * M)
+        y += 7.6 if named else 5.0
+    c.rule(FOOT_RULE)
+    c.text(M, FOOT_BASE, (album["title"] + " / " + album["artist"]).upper(), lab, MUTED, track=0.3, max_w=CARD_W - 2 * M)
+    return c.im
+
 def back(album):
     c = Canvas()
     lab = c.font("JetBrainsMono-Medium.ttf", 2.0)
     tracks = album["tracks"]
+    if len(tracks) > (24 if album.get("kind") == "playlist" else 40) or album.get("about"):
+        return described(c, album)
     c.text(M, 6.4, "TRACKS", lab, MUTED, track=0.3)
     c.text(CARD_W - M, 6.4, fmt(sum(t[1] for t in tracks)), lab, MUTED, track=0.3, right=True)
     c.rule(8.6)
@@ -113,10 +140,16 @@ DEMO = {"title": "Paper Rivers", "artist": "Low Tide Motel", "service": "Spotify
     ("Glass Harbor", 221), ("Paper Rivers", 198), ("Salt Line", 243), ("Motel Sign, Flickering", 187), ("Undertow", 264),
     ("Kite Weather", 172), ("The Long Way to the Pier", 305), ("Low Tide", 211), ("Night Ferry", 236), ("Shoreline, Again", 289)]}
 
+PLAYLIST = {"kind": "playlist", "title": "Ferry songs", "artist": "Harbor Master", "service": "Deezer", "tracks": [("", 200)] * 100,
+    "about": "A playlist by Harbor Master with 100 songs from 74 artists, 5 h 33 min of music. Heard most: Low Tide Motel, The Night Pilots and Ada Quay.",
+    "best": [("Night Ferry", "Low Tide Motel"), ("Lanterns", "The Night Pilots"), ("Harbor Lights, Slowly", "Ada Quay"),
+             ("Undertow", "Low Tide Motel"), ("Last Boat Home", "Marrow & Finch")]}
+
 if __name__ == "__main__":
     cover = Image.open(os.path.join(HERE, "cover.png"))
     front(DEMO, cover).save(os.path.join(HERE, "card_front.png"))
     back(DEMO).save(os.path.join(HERE, "card_back.png"))
+    back(PLAYLIST).save(os.path.join(HERE, "card_back_about.png"))
     ground(WHITE)
     front(DEMO, cover).save(os.path.join(HERE, "card_front_white.png"))
     back(DEMO).save(os.path.join(HERE, "card_back_white.png"))

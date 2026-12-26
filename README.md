@@ -89,8 +89,8 @@ One-time setup: Settings > Pages > Build and deployment > Source: **GitHub Actio
 
 ## Web site
 
-https://juano2310.github.io/tap_deck/ is the project's site. **Connect**, at the upper right, opens the
-app; the same app is at `/app/`, the USB installer at `/install/` and the latest firmware at `/firmware/`.
+https://juano2310.github.io/tap_deck/ is the project's site. **Design your card**, at the upper right, opens the
+app at its search; the same app is at `/app/`, the USB installer at `/install/` and the latest firmware at `/firmware/`.
 The Pages workflow publishes it after every change to `site/` or `app/` and after every release. If the app
 does not build, the site still goes out and `/app/` says so.
 

@@ -38,6 +38,19 @@ class _HomeScreenState extends State<HomeScreen> {
   Route<dynamic>? _first;
   bool _telling = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // The web site's "Design your card" link leads to app/?new.
+    if (Uri.base.queryParameters.containsKey('new')) {
+      WidgetsBinding.instance.addPostFrameCallback((Duration time) {
+        if (mounted) {
+          _openNew();
+        }
+      });
+    }
+  }
+
   /// Navigator changes can arrive in the middle of a build, so the rebuild waits a moment.
   void _tell() {
     if (_telling) {
@@ -256,13 +269,12 @@ class CardList extends StatelessWidget {
         if (controller.cards.isEmpty) {
           rows.add(const Padding(
             padding: EdgeInsets.only(top: FoxSpace.rowV),
-            child: BodyText('No cards yet. Paste an album link to make the first one.'),
+            child: BodyText('No cards yet. Find an album to design the first one.'),
           ));
         }
-        for (int i = 0; i < controller.cards.length; i++) {
-          final Album album = controller.cards[i];
+        for (final Album album in controller.cards) {
           rows.add(IndexRow(
-            index: i + 1,
+            lead: CoverThumb(album.coverUrl),
             title: album.title.isEmpty ? 'Untitled' : album.title,
             detail: album.artist.isEmpty ? album.service.label : '${album.artist} \u00B7 ${album.service.label}',
             selected: album.link == open,

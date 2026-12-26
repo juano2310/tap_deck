@@ -19,7 +19,7 @@ import 'program_screen.dart';
 
 /// One card: both sides as they will print, and what can be done with it.
 class CardScreen extends StatefulWidget {
-  const CardScreen({super.key, required this.controller, required this.album, this.fresh = false});
+  const CardScreen({super.key, required this.controller, required this.album, this.fresh = false, this.note});
 
   final AppController controller;
   final Album album;
@@ -27,13 +27,16 @@ class CardScreen extends StatefulWidget {
   /// True right after the album was looked up.
   final bool fresh;
 
+  /// Something to know about a fresh card.
+  final String? note;
+
   /// The name of the route to a card. Its argument is the album's link, which is how the
   /// card list knows which card is open beside it.
   static const String routeName = 'card';
 
-  static Route<void> route(AppController controller, Album album, {bool fresh = false}) {
+  static Route<void> route(AppController controller, Album album, {bool fresh = false, String? note}) {
     return FoxFadeRoute<void>(
-      CardScreen(controller: controller, album: album, fresh: fresh),
+      CardScreen(controller: controller, album: album, fresh: fresh, note: note),
       settings: RouteSettings(name: routeName, arguments: album.link),
     );
   }
@@ -55,8 +58,11 @@ class _CardScreenState extends State<CardScreen> {
     super.initState();
     _loadCover();
     _loadLogo();
+    _note = widget.note;
     if (widget.fresh && _album.tracks.isEmpty) {
-      _note = 'The track list was not found. Add it under Edit.';
+      _note = _album.title.isEmpty
+          ? 'The link works, but nothing was found out about it. Add the name and the songs under Edit.'
+          : 'The track list was not found. Add it under Edit.';
     }
   }
 

@@ -9,8 +9,9 @@ external JSString _stringify(JSAny? value);
 
 int _serial = 0;
 
-/// Apple's catalogue lookup does not let a web page read it across origins, but it can
-/// answer as a script that calls a named function (JSONP). In a browser that is the way in.
+/// The public catalogues of Apple and Deezer do not let a web page read them across origins,
+/// but they can answer as a script that calls a named function (JSONP). In a browser that is
+/// the way in. Deezer has to be asked for it.
 Future<String> fetchItunes(Uri uri) {
   final Completer<String> done = Completer<String>();
   final String name = '_tapdeck_${DateTime.now().millisecondsSinceEpoch}_${_serial++}';
@@ -36,7 +37,11 @@ Future<String> fetchItunes(Uri uri) {
     }
     cleanUp();
   }).toJS;
-  final Map<String, String> query = <String, String>{...uri.queryParameters, 'callback': name};
+  final Map<String, String> query = <String, String>{
+    ...uri.queryParameters,
+    if (uri.host == 'api.deezer.com') 'output': 'jsonp',
+    'callback': name,
+  };
   script.src = uri.replace(queryParameters: query).toString();
   web.document.head!.appendChild(script);
 

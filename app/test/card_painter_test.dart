@@ -19,7 +19,7 @@ void main() {
       );
 
   test('both sides render at print size, with few and with many tracks', () async {
-    for (final int count in <int>[0, 10, 26]) {
+    for (final int count in <int>[0, 10, 26, 40, 41, 200]) {
       for (final CardSide side in CardSide.values) {
         final Uint8List png = await renderCardPng(CardArt(album: album(count)), side, dpi: 150);
         // PNG signature, then the IHDR chunk with width and height.
@@ -28,6 +28,20 @@ void main() {
         expect(header.getUint32(0), (CardLayout.width * 150 / 25.4).round());
         expect(header.getUint32(4), (CardLayout.height * 150 / 25.4).round());
       }
+    }
+  });
+
+  test('a description of any length renders, with artists and without songs', () async {
+    final String long = List<String>.filled(80, 'ferry').join(' ');
+    for (final Album described in <Album>[
+      album(0).copyWith(about: 'For the ferry.'),
+      album(3).copyWith(about: long),
+      album(0).copyWith(
+        kind: 'playlist',
+        tracks: List<Track>.generate(90, (int i) => Track(title: 'Song $i', artist: 'Artist $i', rank: i)),
+      ),
+    ]) {
+      expect(await renderCardPng(CardArt(album: described), CardSide.back, dpi: 150), isNotEmpty);
     }
   });
 
@@ -48,8 +62,9 @@ void main() {
     }
   });
 
-  test('the ground is saved with the card, and older cards are black', () {
-    final Map<String, Object?> json = album(1).copyWith(ground: CardGround.white).toJson();
+  test('the ground is saved with the card, new cards are white and older ones black', () {
+    expect(album(1).ground, CardGround.white);
+    final Map<String, Object?> json = album(1).toJson();
     expect(Album.fromJson(json).ground, CardGround.white);
     json.remove('ground');
     expect(Album.fromJson(json).ground, CardGround.black);
