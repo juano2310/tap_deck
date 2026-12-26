@@ -69,8 +69,9 @@ nothing to set up for it.
 ## Print files
 
 "Save print files" makes two PNGs, 1276 x 2022 px, which is 54 x 85.6 mm at 600 dpi: front
-(cover, album, artist, service, track count) and back (track list). "Background" switches the
-black ground off for printing on black cards. Keep the bottom 3 mm free of anything that
+(cover, album, artist, service, track count) and back (track list). "Background" picks the
+ground and is kept with the card: black with light text, white with dark text, or clear with light
+text for cards that are black themselves. Keep the bottom 3 mm free of anything that
 matters: the device's card ledge covers it.
 
 Service logos are not included. Put the official files in `assets/brands/` (see the README

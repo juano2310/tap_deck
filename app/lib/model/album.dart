@@ -10,12 +10,31 @@ extension MusicServiceInfo on MusicService {
       };
 
   /// Where the optional logo file for the card front lives.
-  String get logoAsset => switch (this) {
-        MusicService.spotify => 'assets/brands/spotify.png',
-        MusicService.appleMusic => 'assets/brands/apple_music.png',
-        MusicService.tidal => 'assets/brands/tidal.png',
-        MusicService.deezer => 'assets/brands/deezer.png',
-      };
+  /// A white card takes the dark version of the logo, which has a file of its own.
+  String logoAsset(CardGround ground) {
+    final String name = switch (this) {
+      MusicService.spotify => 'spotify',
+      MusicService.appleMusic => 'apple_music',
+      MusicService.tidal => 'tidal',
+      MusicService.deezer => 'deezer',
+    };
+    return 'assets/brands/$name${ground.isLight ? '_dark' : ''}.png';
+  }
+}
+
+/// What the card is printed on, and so which inks its text takes.
+enum CardGround {
+  /// Black ground, light text.
+  black,
+
+  /// White ground, dark text.
+  white,
+
+  /// No ground, light text: for cards that are black themselves.
+  clear;
+
+  /// Dark text on this ground.
+  bool get isLight => this == CardGround.white;
 }
 
 class Track {
@@ -43,6 +62,7 @@ class Album {
     required this.artist,
     required this.tracks,
     this.coverUrl = '',
+    this.ground = CardGround.black,
   });
 
   /// The share link written to the card.
@@ -55,10 +75,11 @@ class Album {
   final String artist;
   final List<Track> tracks;
   final String coverUrl;
+  final CardGround ground;
 
   int get totalSeconds => tracks.fold<int>(0, (int sum, Track t) => sum + t.seconds);
 
-  Album copyWith({String? title, String? artist, List<Track>? tracks, String? coverUrl}) {
+  Album copyWith({String? title, String? artist, List<Track>? tracks, String? coverUrl, CardGround? ground}) {
     return Album(
       link: link,
       service: service,
@@ -67,6 +88,7 @@ class Album {
       artist: artist ?? this.artist,
       tracks: tracks ?? this.tracks,
       coverUrl: coverUrl ?? this.coverUrl,
+      ground: ground ?? this.ground,
     );
   }
 
@@ -77,6 +99,7 @@ class Album {
         'title': title,
         'artist': artist,
         'coverUrl': coverUrl,
+        'ground': ground.name,
         'tracks': tracks.map((Track t) => t.toJson()).toList(),
       };
 
@@ -92,6 +115,10 @@ class Album {
       title: (json['title'] as String?) ?? '',
       artist: (json['artist'] as String?) ?? '',
       coverUrl: (json['coverUrl'] as String?) ?? '',
+      ground: CardGround.values.firstWhere(
+        (CardGround g) => g.name == json['ground'],
+        orElse: () => CardGround.black, // cards saved before there was a choice
+      ),
       tracks: raw.whereType<Map<String, Object?>>().map(Track.fromJson).toList(),
     );
   }

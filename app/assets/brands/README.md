@@ -10,7 +10,9 @@ Put the official logo files in this folder, named exactly:
     tidal.png
     deezer.png
 
-Use a light (white) version on a transparent background, at least 200 px tall. Each one is
+Use a light (white) version on a transparent background, at least 200 px tall. For cards with a
+white background add the dark version beside it, with `_dark` in the name (`spotify_dark.png`);
+without it those cards print the service's name. Each one is
 drawn 3.6 mm tall at the bottom left of the card. Get them from each service's brand page and
 follow its rules for size and clear space:
 

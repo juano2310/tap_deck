@@ -135,6 +135,19 @@ void main() {
     expect(selected(tester, 'Night Ferry'), isFalse);
   });
 
+  testWidgets('the background goes from black to white to clear', (WidgetTester tester) async {
+    final AppController controller = twoCards();
+    await show(tester, tablet, controller);
+    await tester.tap(find.text('Paper Rivers'));
+    await tester.pumpAndSettle();
+    for (final String next in <String>['White', 'Clear', 'Black']) {
+      await tester.tap(find.text('Background'));
+      await tester.pumpAndSettle();
+      expect(find.text(next), findsOneWidget);
+      expect(controller.cards.first.ground.name, next.toLowerCase());
+    }
+  });
+
   testWidgets('removing the open card empties the pane', (WidgetTester tester) async {
     final AppController controller = twoCards();
     await show(tester, tablet, controller);
