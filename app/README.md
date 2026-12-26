@@ -4,8 +4,8 @@ Flutter app for Android, iOS and the web. It looks an album up from its share li
 the front and back of the card for UV printing, writes the link to the card, and sets the
 device up. It uses the Fox One theme and widgets (lib/theme, lib/widgets).
 
-This code has not been compiled yet: it was written where no Flutter SDK could be installed,
-and checked for syntax only. Run `flutter analyze` first and expect a few fixes.
+GitHub Actions builds and tests it on every push. The Bluetooth and update parts were written where no
+Flutter SDK could be installed, so the first run there is also their first compile.
 
 ## First run (PowerShell)
 
@@ -18,7 +18,7 @@ and checked for syntax only. Run `flutter analyze` first and expect a few fixes.
     flutter run                 # a phone
     flutter run -d chrome       # the browser
 
-`setup_platforms.dart` adds what the generated projects lack: the NFC permission, plain HTTP to
+`setup_platforms.dart` adds what the generated projects lack: the NFC and Bluetooth permissions, plain HTTP to
 the device on the home network, and the app name. On iOS, add the capability "Near Field
 Communication Tag Reading" to the Runner target once in Xcode.
 
@@ -29,12 +29,14 @@ Communication Tag Reading" to the Runner target once in Xcode.
 | Look an album up, design the card, save PNGs | yes | yes | yes, see below |
 | Write a card with the phone's NFC | yes | yes | no |
 | Write a card on the device's reader | yes | yes | yes |
-| Device set-up, room, play, pause, next | yes | yes | yes |
+| Room, play, pause, next over Wi-Fi | yes | yes | yes, see below |
+| Wi-Fi set-up and firmware update over Bluetooth | yes | yes | Chrome and Edge |
 
 In a browser, three things depend on other parties:
 
-- The page has to be served over plain `http` (as `flutter run -d chrome` does, or any static
-  server on your network), because browsers stop an `https` page from calling the device.
+- Browsers stop an `https` page from calling the device over Wi-Fi. The published site therefore
+  reaches it over Bluetooth only: Wi-Fi set-up and updates, not cards or rooms. For those, serve the
+  page over plain `http`, as `flutter run -d chrome` does.
 - Apple's lookup is loaded as a script (JSONP), which Apple supports.
 - The cover image and song.link have to allow cross-origin reads. If a cover does not load in
   the browser, set another image address under Edit or make that card on a phone.
@@ -61,9 +63,9 @@ there); until then the service's name is printed in the label style.
 ## Layout
 
     lib/model/         Album, Track
-    lib/services/      link parser, album lookup, device API client, phone NFC
+    lib/services/      link parser, album lookup, device API client, Bluetooth, firmware feed, phone NFC
     lib/card/          card measurements and the painter used for preview and print files
-    lib/screens/       Cards, New card, Card, Edit, Program, Device
+    lib/screens/       Cards, New card, Card, Edit, Program, Device, Bluetooth
     lib/theme, widgets Fox One
-    test/              parser, lookup, device client, painter and a home screen test
+    test/              parser, lookup, device client, Bluetooth, updates, painter and screen tests
     tool/              platform set-up script

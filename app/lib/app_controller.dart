@@ -23,7 +23,20 @@ class AppController extends ChangeNotifier {
   String? deckError;
 
   Timer? _timer;
+  bool _paused = false;
   bool _asking = false;
+
+  /// A page from an https address may not talk to the device's plain http one, so the web
+  /// site can only use Bluetooth.
+  bool get bluetoothOnly => kIsWeb && Uri.base.scheme == 'https';
+
+  /// Stops asking for the status while the device takes an update.
+  void pausePolling(bool paused) {
+    _paused = paused;
+    if (!paused) {
+      unawaited(refreshDeck());
+    }
+  }
 
   DeckClient get client => DeckClient(host);
 
@@ -83,21 +96,30 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> refreshDeck() async {
-    if (_asking) {
+    if (_asking || _paused) {
+      return;
+    }
+    if (bluetoothOnly) {
+      deckError = 'This web page reaches the Tap Deck over Bluetooth only.';
+      notifyListeners();
       return;
     }
     _asking = true;
     try {
-      deck = await client.status();
+      final DeckStatus answer = await client.status();
+      deck = answer;
       deckError = null;
     } on DeckException catch (e) {
-      deck = null;
+      deck = _paused ? deck : null;
       deckError = e.message;
     } catch (_) {
-      deck = null;
+      deck = _paused ? deck : null;
       deckError = 'No answer from $host.';
     }
     _asking = false;
+    if (_paused) {
+      return; // an answer from before the update started
+    }
     notifyListeners();
   }
 

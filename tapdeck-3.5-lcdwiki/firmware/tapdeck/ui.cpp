@@ -1,0 +1,442 @@
+#include "ui.h"
+
+#include <atomic>
+
+#include "gfx.h"
+
+using namespace gfx;
+
+namespace ui {
+
+namespace {
+
+const int M = 16;            // page margin
+const int BAR_H = 58;        // top bar
+const int KEYS_Y = 412;      // soft keys along the foot
+const int KEYS_H = 68;
+const int ROW_H = 70;
+const int ROWS_PER_PAGE = 5;
+const int LABEL_H = 38;      // section label with its rule
+const int BODY_H = 31;       // one line of body text
+const int HEAD_H = 58;       // one line of a headline
+const int IDLE_ROW_Y = 338;  // the room row on the Idle screen
+
+std::atomic<int> g_artEpoch{0};
+
+struct Drawn {
+  bool valid = false;
+  Screen screen = BOOT;
+  std::string a, b, c, d;   // text shown in the screen's changing regions
+  int n1 = -1, n2 = -1, n3 = -1;
+  int pressed = -1;
+};
+Drawn drawn;
+int pressed = -1;      // soft key or row under the finger
+int downTarget = -1;
+int roomPage = 0;
+
+// ---- pieces ----------------------------------------------------------------
+
+Color statusColor(Status s) {
+  switch (s) {
+    case ST_OK: return OK;
+    case ST_ALERT: return ALERT;
+    case ST_MUTED: return MUTED;
+    default: return FAINT;
+  }
+}
+
+// Top bar: wordmark left, status tag or text action right.
+void topBar(Status st, const char* tag, bool action = false) {
+  Strip s(0, 0, W, BAR_H + 1, BG);
+  s.text(fontWordmark, M, 37, "TAP DECK", TEXT, 0, 1);
+  std::string t = upper(tag);
+  int tw = textWidth(fontLabel, t.c_str());
+  if (action) {
+    s.text(fontLabel, W - M - tw, 36, t.c_str(), TEXT);
+  } else {
+    s.text(fontLabel, W - M - tw, 36, t.c_str(), TEXT);
+    s.dot(W - M - tw - 14, 30, 10, statusColor(st));
+  }
+  s.rule(BAR_H);
+  s.push();
+}
+
+// Splits text into lines no wider than maxW.
+std::vector<std::string> wrap(const Font& f, const std::string& text, int maxW, int tracking = 0) {
+  std::vector<std::string> lines;
+  std::string line, word;
+  auto flush = [&]() {
+    if (word.empty()) return;
+    std::string trial = line.empty() ? word : line + " " + word;
+    if (!line.empty() && textWidth(f, trial.c_str(), tracking) > maxW) { lines.push_back(line); line = word; }
+    else line = trial;
+    word.clear();
+  };
+  for (char ch : text) {
+    if (ch == ' ') flush(); else word += ch;
+  }
+  flush();
+  if (!line.empty()) lines.push_back(line);
+  return lines;
+}
+
+// Headline block starting at y; returns the y below it.
+int headline(int y, const std::string& text) {
+  std::vector<std::string> lines = wrap(fontDisplay, text, W - 2 * M, -1);
+  for (const std::string& l : lines) {
+    Strip s(0, y, W, HEAD_H, BG);
+    s.text(fontDisplay, M - 1, y + 45, l.c_str(), TEXT, 0, -1);
+    s.push();
+    y += HEAD_H;
+  }
+  return y;
+}
+
+int body(int y, const std::string& text, Color c = MUTED) {
+  std::vector<std::string> lines = wrap(fontBody, text, W - 2 * M);
+  for (const std::string& l : lines) {
+    Strip s(0, y, W, BODY_H, BG);
+    s.text(fontBody, M, y + 23, l.c_str(), c, W - 2 * M);
+    s.push();
+    y += BODY_H;
+  }
+  return y;
+}
+
+// Section label: uppercase legend sitting above a full-width rule. LABEL_H tall.
+void sectionLabel(int y, const char* label) {
+  Strip s(0, y, W, LABEL_H, BG);
+  s.text(fontLabel, M, y + 25, upper(label).c_str(), MUTED, 0, 1);
+  s.rule(y + LABEL_H - 1);
+  s.push();
+}
+
+void dataLine(int y, const std::string& text, Color c = TEXT) {
+  Strip s(0, y, W, 38, BG);
+  s.text(fontMono, M, y + 27, text.c_str(), c, W - 2 * M);
+  s.push();
+}
+
+void clear(int y0, int y1) {
+  if (y1 > y0) fillRect(0, y0, W, y1 - y0, BG);
+}
+
+// Three soft keys. Empty label = unused cell. glyph keys use the arrow font.
+void softKeys(const char* left, const char* mid, const char* right, int pressedCell, Color midColor = TEXT) {
+  Strip s(0, KEYS_Y - 1, W, KEYS_H + 1, BG);
+  s.rule(KEYS_Y - 1);
+  const char* labels[3] = {left, mid, right};
+  for (int i = 0; i < 3; i++) {
+    int x = i * W / 3, cw = (i + 1) * W / 3 - x;
+    if (i == pressedCell && labels[i][0]) s.fill(x, KEYS_Y, cw, KEYS_H, SURFACE);
+    if (i > 0 && (labels[i][0] || labels[i - 1][0])) s.fill(x, KEYS_Y, 1, KEYS_H, LINE);
+    if (!labels[i][0]) continue;
+    bool glyph = (uint8_t)labels[i][0] >= 0x80;
+    if (glyph) {
+      int tw = textWidth(fontArrow, labels[i]);
+      s.text(fontArrow, x + (cw - tw) / 2, KEYS_Y + 48, labels[i], TEXT);
+    } else {
+      std::string t = upper(labels[i]);
+      int tw = textWidth(fontLabel, t.c_str(), 1) - 1;
+      s.text(fontLabel, x + (cw - tw) / 2, KEYS_Y + 40, t.c_str(), i == 1 ? midColor : TEXT, 0, 1);
+    }
+  }
+  s.push();
+}
+
+std::string two(int n) {
+  char b[8];
+  b[0] = (char)('0' + (n / 10) % 10); b[1] = (char)('0' + n % 10); b[2] = 0;
+  return b;
+}
+
+// ---- screens ---------------------------------------------------------------
+
+void drawBoot(const Model& m, bool full) {
+  if (!full && drawn.a == m.statusText) return;
+  topBar(m.status, m.statusText.c_str());
+  if (full) {
+    clear(BAR_H + 1, 96);
+    int y = headline(96, "Starting.");
+    clear(y, y + 8);
+    y = body(y + 8, "Looking for the network and the speakers.");
+    clear(y, H);
+  }
+  drawn.a = m.statusText;
+}
+
+void drawSetup(const Model& m, bool full) {
+  if (!full && drawn.a == m.apName && drawn.b == m.apPage) return;
+  topBar(ST_MUTED, "Setup");
+  clear(BAR_H + 1, 74);
+  int y = headline(74, "Join Wi-Fi.");
+  clear(y, y + 8);
+  y = body(y + 8, "Join this network on your phone, then open the page.");
+  clear(y, 290);
+  sectionLabel(290, "Network");
+  clear(328, 334);
+  dataLine(334, m.apName);
+  clear(372, 382);
+  sectionLabel(382, "Page");
+  clear(420, 426);
+  dataLine(426, m.apPage);
+  clear(464, H);
+  drawn.a = m.apName; drawn.b = m.apPage;
+}
+
+void drawIdle(const Model& m, bool full) {
+  bool barChanged = full || drawn.a != m.statusText || drawn.n1 != (int)m.status;
+  if (barChanged) topBar(m.status, m.statusText.c_str());
+  if (full) {
+    clear(BAR_H + 1, 80);
+    int y = headline(80, "Tap a card.");
+    clear(y, y + 12);
+    y = body(y + 12, "Leave it on the ledge while it plays.");
+    clear(y, IDLE_ROW_Y - LABEL_H);
+    sectionLabel(IDLE_ROW_Y - LABEL_H, "Room");
+  }
+  if (full || drawn.b != m.room || drawn.pressed != pressed) {
+    Strip s(0, IDLE_ROW_Y, W, ROW_H, pressed == 0 ? SURFACE : BG);
+    const char* name = m.room.empty() ? "Choose a room" : m.room.c_str();
+    s.text(fontRow, M, IDLE_ROW_Y + 46, name, m.room.empty() ? MUTED : TEXT, W - 2 * M - 42);
+    s.text(fontArrow, W - M - textWidth(fontArrow, "\u2192"), IDLE_ROW_Y + 49, "\u2192", MUTED);
+    s.rule(IDLE_ROW_Y + ROW_H - 1);
+    s.push();
+  }
+  if (full || drawn.c != m.address) {
+    // name and IP address on one line: only needed to reach the device from the app
+    Strip s(0, IDLE_ROW_Y + ROW_H, W, H - IDLE_ROW_Y - ROW_H, BG);
+    s.text(fontSmall, M, 449, m.address.c_str(), MUTED, W - 2 * M);
+    s.push();
+  }
+  drawn.a = m.statusText; drawn.n1 = (int)m.status; drawn.b = m.room; drawn.c = m.address;
+}
+
+void drawPlaying(const Model& m, bool full) {
+  if (full) {
+    // the cover area is wiped here; the network task repaints it
+    g_artEpoch++;
+    clear(0, 312);
+    for (int y = 0; y < ART_SIZE; y += 48) {
+      Strip s(ART_X, ART_Y + y, ART_SIZE, 48, SURFACE);
+      if (y == ART_SIZE - 48) s.text(fontBody, ART_X + M, ART_Y + ART_SIZE - 18, m.album.c_str(), MUTED, ART_SIZE - 2 * M);
+      s.push();
+    }
+  }
+  int bar = (m.duration > 0) ? (int)((long)W * m.position / m.duration) : 0;
+  if (bar > W) bar = W;
+  if (full || drawn.n1 != bar) {
+    Strip s(0, 310, W, 4, LINE);
+    s.fill(0, 310, bar, 4, TEXT);
+    s.push();
+  }
+  if (full || drawn.a != m.title || drawn.b != m.artist || drawn.c != m.album) {
+    Strip s(0, 314, W, KEYS_Y - 1 - 314, BG);
+    // title, artist, album. A long title takes two lines and the rest closes up.
+    const int maxW = W - 2 * M;
+    std::vector<std::string> t = wrap(fontTitle, m.title.empty() ? "Nothing playing" : m.title, maxW);
+    const bool two = t.size() > 1;
+    s.text(fontTitle, M, two ? 335 : 340, t.empty() ? "" : t[0].c_str(), TEXT, maxW);
+    if (two) {
+      std::string rest = t[1];
+      for (size_t i = 2; i < t.size(); i++) rest += " " + t[i];
+      s.text(fontTitle, M, 359, rest.c_str(), TEXT, maxW);
+      s.text(fontMeta, M, 382, m.artist.c_str(), TEXT, maxW);
+      s.text(fontMeta, M, 404, m.album.c_str(), MUTED, maxW);
+    } else {
+      s.text(fontMeta, M, 368, m.artist.c_str(), TEXT, maxW);
+      s.text(fontMeta, M, 395, m.album.c_str(), MUTED, maxW);
+    }
+    s.push();
+  }
+  if (full || drawn.n2 != (int)m.transport || drawn.pressed != pressed) {
+    const char* mid = m.transport == RUNNING ? "Pause" : m.transport == LOADING ? "Loading" : "Play";
+    softKeys("\u2039", mid, "\u203A", pressed, m.transport == LOADING ? MUTED : TEXT);
+  }
+  drawn.a = m.title; drawn.b = m.artist; drawn.c = m.album; drawn.n1 = bar; drawn.n2 = (int)m.transport;
+}
+
+void drawRooms(const Model& m, bool full) {
+  int pages = ((int)m.rooms.size() + ROWS_PER_PAGE - 1) / ROWS_PER_PAGE;
+  if (pages < 1) pages = 1;
+  if (roomPage >= pages) roomPage = pages - 1;
+  std::string sig;
+  for (const std::string& r : m.rooms) { sig += r; sig += '\n'; }
+  bool listChanged = full || drawn.a != sig || drawn.n1 != m.roomSelected || drawn.n2 != roomPage || drawn.pressed != pressed;
+  if (full) topBar(ST_OFF, "Rooms", true);
+  if (listChanged) {
+    for (int i = 0; i < ROWS_PER_PAGE; i++) {
+      int idx = roomPage * ROWS_PER_PAGE + i;
+      int y = BAR_H + 1 + i * ROW_H;
+      bool has = idx < (int)m.rooms.size();
+      Strip s(0, y, W, ROW_H, (has && pressed == 10 + i) ? SURFACE : BG);
+      if (has) {
+        s.text(fontLabel, M, y + 42, two(idx + 1).c_str(), MUTED);
+        s.text(fontRow, M + 38, y + 46, m.rooms[idx].c_str(), TEXT, W - 2 * M - 38 - 44);
+        if (idx == m.roomSelected) s.dot(W - M - 9, y + 35, 16, OK);
+        else s.text(fontArrow, W - M - textWidth(fontArrow, "\u2192"), y + 49, "\u2192", MUTED);
+        if (i < ROWS_PER_PAGE - 1) s.rule(y + ROW_H - 1);
+      } else if (i == 0) {
+        s.text(fontBody, M, y + 43, "No speakers yet.", MUTED);
+      }
+      s.push();
+    }
+    clear(BAR_H + 1 + ROWS_PER_PAGE * ROW_H, KEYS_Y - 1);
+    softKeys(roomPage > 0 ? "\u2039" : "", "Back", roomPage < pages - 1 ? "\u203A" : "", pressed);
+  }
+  drawn.a = sig; drawn.n1 = m.roomSelected; drawn.n2 = roomPage;
+}
+
+void drawWrite(const Model& m, bool full, uint32_t now) {
+  if (full) {
+    topBar(ST_MUTED, "Writing");
+    clear(BAR_H + 1, 84);
+    int y = headline(84, "Hold a card on the pad.");
+    clear(y, y + 22);
+    drawn.n3 = y + 22;
+    y = body(y + 44, m.writeWhat, TEXT);
+    clear(drawn.n3 + 4, drawn.n3 + 22);
+    clear(y, KEYS_Y - 1);
+  }
+  // the moving progress line
+  int phase = (int)(now % 1600);
+  int x = -128 + (int)((long)(W + 128) * phase / 1600);
+  if (full || drawn.n1 != x) {
+    Strip s(0, drawn.n3, W, 4, LINE);
+    s.fill(x, drawn.n3, 128, 4, TEXT);
+    s.push();
+    drawn.n1 = x;
+  }
+  if (full || drawn.pressed != pressed) softKeys("", "Cancel", "", pressed);
+}
+
+void drawMessage(const Model& m, bool full) {
+  std::string sig = m.messageTag + "|" + m.messageHead + "|" + m.messageLine1 + "|" + m.messageLine2;
+  if (!full && drawn.a == sig) return;
+  topBar(m.messageOk ? ST_OK : ST_ALERT, m.messageTag.c_str());
+  clear(BAR_H + 1, 92);
+  int y = headline(92, m.messageHead);
+  clear(y, y + 16);
+  y += 16;
+  if (!m.messageLine1.empty()) y = body(y, m.messageLine1, m.messageOk ? TEXT : ALERT);
+  if (!m.messageLine2.empty()) y = body(y, m.messageLine2);
+  clear(y, H);
+  drawn.a = sig;
+}
+
+void drawPair(const Model& m, bool full) {
+  if (!full && drawn.a == m.pairCode) return;
+  topBar(ST_OK, "Bluetooth");
+  int y = BAR_H + 1 + ROW_H / 2;
+  clear(BAR_H + 1, y);
+  y = headline(y, m.pairCode);
+  clear(y, y + 12);
+  y = body(y + 12, "Type this code on your phone or computer to pair it.");
+  clear(y, H);
+  drawn.a = m.pairCode;
+}
+
+void drawUpdate(const Model& m, bool full) {
+  const int top = BAR_H + 1 + ROW_H / 2, bar = top + HEAD_H + ROW_H / 2;
+  if (full) {
+    topBar(ST_OK, "Update");
+    clear(BAR_H + 1, top);
+    int y = headline(top, "Updating.");
+    clear(y, bar);
+    clear(bar + 6, bar + 6 + LABEL_H / 2);
+    y = body(bar + 6 + LABEL_H / 2, "Do not unplug it. It restarts by itself.");
+    clear(y, H);
+  }
+  int x = (int)((long)W * m.updatePercent / 100);
+  if (full || drawn.n1 != x) {
+    Strip s(0, bar, W, 6, LINE);
+    s.fill(0, bar, x, 6, TEXT);
+    s.push();
+  }
+  drawn.n1 = x;
+}
+
+// ---- touch -----------------------------------------------------------------
+
+// Target under a point: 0..2 soft keys, 0 the room row on Idle, 10.. list rows, -1 none.
+int targetAt(const Model& m, int x, int y) {
+  switch (m.screen) {
+    case IDLE:
+      return (y >= IDLE_ROW_Y && y < IDLE_ROW_Y + ROW_H) ? 0 : -1;
+    case PLAYING:
+      return (y >= KEYS_Y - 4) ? x * 3 / W : -1;
+    case ROOMS:
+      if (y >= KEYS_Y - 4) return x * 3 / W;
+      if (y > BAR_H && y < BAR_H + 1 + ROWS_PER_PAGE * ROW_H) return 10 + (y - BAR_H - 1) / ROW_H;
+      if (y <= BAR_H && x > W / 2) return 1;    // "Rooms" action in the bar also goes back
+      return -1;
+    case WRITE:
+      return (y >= KEYS_Y - 4) ? 1 : -1;
+    default:
+      return -1;
+  }
+}
+
+}  // namespace
+
+int artEpoch() { return g_artEpoch.load(); }
+
+void invalidate() { drawn.valid = false; }
+
+void render(const Model& m, uint32_t now) {
+  bool full = !drawn.valid || drawn.screen != m.screen;
+  if (full) {
+    if (drawn.valid && drawn.screen == PLAYING) g_artEpoch++;   // leaving the cover behind
+    if (m.screen != ROOMS) roomPage = 0;
+    else if (drawn.screen != ROOMS && m.roomSelected >= 0) roomPage = m.roomSelected / ROWS_PER_PAGE;
+    drawn = Drawn();
+  }
+  switch (m.screen) {
+    case BOOT: drawBoot(m, full); break;
+    case SETUP: drawSetup(m, full); break;
+    case IDLE: drawIdle(m, full); break;
+    case PLAYING: drawPlaying(m, full); break;
+    case ROOMS: drawRooms(m, full); break;
+    case WRITE: drawWrite(m, full, now); break;
+    case MESSAGE: drawMessage(m, full); break;
+    case PAIR: drawPair(m, full); break;
+    case UPDATE: drawUpdate(m, full); break;
+  }
+  drawn.valid = true;
+  drawn.screen = m.screen;
+  drawn.pressed = pressed;
+}
+
+Event touch(const Model& m, bool down, int x, int y) {
+  Event e;
+  if (down) {
+    int t = targetAt(m, x, y);
+    if (downTarget == -1 && pressed == -1) downTarget = t >= 0 ? t : -2;   // first contact decides the target
+    pressed = (t == downTarget) ? t : -1;
+    return e;
+  }
+  int t = pressed;
+  pressed = -1;
+  downTarget = -1;
+  if (t < 0) return e;
+  switch (m.screen) {
+    case IDLE: e.action = A_OPEN_ROOMS; break;
+    case PLAYING: e.action = (t == 0) ? A_PREV : (t == 1) ? A_TOGGLE : A_NEXT; break;
+    case WRITE: e.action = A_CANCEL; break;
+    case ROOMS: {
+      int pages = ((int)m.rooms.size() + ROWS_PER_PAGE - 1) / ROWS_PER_PAGE;
+      if (t >= 10) {
+        int idx = roomPage * ROWS_PER_PAGE + (t - 10);
+        if (idx < (int)m.rooms.size()) { e.action = A_PICK_ROOM; e.index = idx; }
+      } else if (t == 1) e.action = A_BACK;
+      else if (t == 0 && roomPage > 0) roomPage--;
+      else if (t == 2 && roomPage < pages - 1) roomPage++;
+      break;
+    }
+    default: break;
+  }
+  return e;
+}
+
+}  // namespace ui

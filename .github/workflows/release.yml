@@ -1,0 +1,162 @@
+# Builds the firmware of all three versions for every pull request that changes it, and publishes a
+# release each time such a change is merged to main.
+#
+# A release holds, for each board, tapdeck-<board>-app.bin (sent by the app or the device's page) and
+# tapdeck-<board>-full.bin (for USB), manifest.json and SHA256SUMS.txt. Afterwards pages.yml puts the
+# same files on the web site, which is where the app looks for updates.
+#
+# Versions count up by themselves: the last release with its last number raised by one, 0.2.0 if there
+# is none. To start a new series, run this by hand (Actions > Release > Run workflow) with a version.
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tapdeck-*/firmware/tapdeck/**"
+  pull_request:
+    paths:
+      - "tapdeck-*/firmware/**"
+      - "tools/**"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, e.g. 0.3.0 (empty = next after the last release)
+        required: false
+
+permissions:
+  contents: read
+
+# One at a time, so two merges cannot take the same version.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  ESP32_CORE: "3.3.13"
+  NIMBLE: "2.6.1"
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the version is worked out from the release tags
+
+      - name: Shared files are the same in every version
+        run: python3 tools/check_shared.py
+
+      - name: Test the parts that run on a PC
+        run: |
+          pip install --quiet pillow
+          for v in 2.8 3.5-lcdwiki 3.5-waveshare; do sh "tapdeck-$v/firmware/host/run_tests.sh"; done
+
+      - name: Work out the version
+        id: version
+        env:
+          ASKED: ${{ inputs.version }}
+        run: |
+          if [ -n "$ASKED" ]; then
+            version="${ASKED#v}"
+          else
+            last=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
+            if [ -z "$last" ]; then
+              version=0.2.0
+            else
+              IFS=. read -r major minor patch <<< "${last#v}"
+              version="$major.$minor.$((patch + 1))"
+            fi
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$version' is not a version like 1.2.3"; exit 1
+          fi
+          if [ -n "$(git tag --list "v$version")" ]; then
+            echo "::error::v$version has already been released"; exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then version="$version-dev"; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building $version"
+
+  firmware:
+    name: Firmware ${{ matrix.board }}
+    needs: check
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - board: "2.8"
+            fqbn: "esp32:esp32:esp32:PartitionScheme=min_spiffs"
+          - board: "3.5-lcdwiki"
+            fqbn: "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,FlashMode=qio,PartitionScheme=app3M_fat9M_16MB,USBMode=hwcdc,CDCOnBoot=cdc"
+          - board: "3.5-waveshare"
+            fqbn: "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,FlashMode=qio,PartitionScheme=app3M_fat9M_16MB,USBMode=hwcdc,CDCOnBoot=cdc"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - name: Keep the ESP32 tools between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/.arduino15
+          key: arduino-${{ env.ESP32_CORE }}
+
+      - name: Install the ESP32 core and the Bluetooth library
+        run: |
+          arduino-cli config init --overwrite --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install "esp32:esp32@$ESP32_CORE"
+          arduino-cli lib install "NimBLE-Arduino@$NIMBLE"
+
+      - name: Build
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          BOARD: ${{ matrix.board }}
+          FQBN: ${{ matrix.fqbn }}
+        run: |
+          sketch="tapdeck-$BOARD/firmware/tapdeck"
+          sed -i "s/^#define FW_VERSION .*/#define FW_VERSION \"$VERSION\"/" "$sketch/version.h"
+          arduino-cli compile --fqbn "$FQBN" --warnings default --build-path "$RUNNER_TEMP/build" "$sketch"
+          python3 tools/pack_firmware.py "$BOARD" "$VERSION" "$RUNNER_TEMP/build" dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.board }}
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Publish
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [check, firmware]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the tag and the release
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: firmware-*
+          merge-multiple: true
+          path: dist
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          python3 tools/pack_firmware.py --manifest "$VERSION" dist
+          cat > notes.md <<'EOF'
+          **Update:** open Device in the Tap Deck app, or the device's own web page, and press Update.
+
+          **New board, or firmware older than 0.2.0:** https://juano2310.github.io/tap_deck/install/ in Chrome or Edge, with the board on USB.
+          EOF
+          gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Tap Deck $VERSION" --notes-file notes.md --generate-notes

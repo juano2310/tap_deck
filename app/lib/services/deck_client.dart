@@ -1,5 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 class DeckException implements Exception {
@@ -23,6 +27,7 @@ class DeckRoom {
 class DeckStatus {
   const DeckStatus({
     required this.version,
+    required this.board,
     required this.ip,
     required this.setupMode,
     required this.network,
@@ -40,6 +45,9 @@ class DeckStatus {
   });
 
   final String version;
+
+  /// Which firmware fits, empty for firmware from before 0.2.0.
+  final String board;
   final String ip;
   final bool setupMode;
   final String network;
@@ -68,6 +76,7 @@ class DeckStatus {
     final Map<String, Object?> write = part('write');
     return DeckStatus(
       version: (j['version'] as String?) ?? '',
+      board: (j['board'] as String?) ?? '',
       ip: (j['ip'] as String?) ?? '',
       setupMode: (wifi['ap'] as bool?) ?? false,
       network: (wifi['ssid'] as String?) ?? '',
@@ -108,10 +117,10 @@ class DeckClient {
 
   Uri _uri(String path) => Uri.parse('http://$host$path');
 
-  Future<Object?> _read(Future<http.Response> request) async {
+  Future<Object?> _read(Future<http.Response> request, {Duration limit = const Duration(seconds: 6)}) async {
     final http.Response response;
     try {
-      response = await request.timeout(const Duration(seconds: 6));
+      response = await request.timeout(limit);
     } catch (_) {
       throw DeckException('No answer from $host.');
     }
@@ -167,6 +176,26 @@ class DeckClient {
 
   /// play, pause, next or previous
   Future<void> transport(String action) => _post('/api/transport', <String, String>{'action': action});
+
+  /// Installs [image]. The device checks it, answers, and restarts with it.
+  Future<void> update(Uint8List image, void Function(double done) onProgress) async {
+    final http.StreamedRequest request = http.StreamedRequest('POST', _uri('/api/update'))
+      ..contentLength = image.length
+      ..headers['Content-Type'] = 'application/octet-stream'
+      ..headers['X-Tap-Deck'] = '1'
+      ..headers['X-Sha256'] = sha256.convert(image).toString();
+    Stream<List<int>> pieces() async* {
+      const int piece = 4096;
+      for (int at = 0; at < image.length; at += piece) {
+        yield Uint8List.sublistView(image, at, math.min(at + piece, image.length));
+        onProgress(math.min(1, (at + piece) / image.length));
+      }
+    }
+
+    final Future<http.Response> answer = _client.send(request).then(http.Response.fromStream);
+    unawaited(request.sink.addStream(pieces()).then((_) => request.sink.close()).catchError((Object _) {}));
+    await _read(answer, limit: const Duration(minutes: 4));
+  }
 
   Future<void> joinWifi(String ssid, String password) =>
       _post('/api/wifi', <String, String>{'ssid': ssid, 'pass': password});

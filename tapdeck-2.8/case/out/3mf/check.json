@@ -1,0 +1,20 @@
+{
+ "tapdeck-body.3mf": {
+  "seconds": 13221,
+  "grams": 166.21,
+  "layers": 680,
+  "ok": true
+ },
+ "tapdeck-face-plate-ledge.3mf": {
+  "seconds": 4775,
+  "grams": 61.4,
+  "layers": 100,
+  "ok": true
+ },
+ "tapdeck-usb-socket-test.3mf": {
+  "seconds": 1437,
+  "grams": 8.31,
+  "layers": 130,
+  "ok": true
+ }
+}
