@@ -1,5 +1,5 @@
-// Finishes the Android and iOS projects that `flutter create .` generates: NFC, Bluetooth, plain
-// HTTP to the device on the local network, and the app's name.
+// Finishes the Android, iOS and web projects that `flutter create .` generates: NFC, Bluetooth, plain
+// HTTP to the device on the local network, the app's name and its icon.
 //
 //   flutter create --platforms=android,ios,web --org dev.tapdeck --project-name tap_deck .
 //   dart run tool/setup_platforms.dart
@@ -79,6 +79,26 @@ void patchFile(String path, {required String marker, required String anchor, req
   stdout.writeln('patched  $path');
 }
 
+/// Copies the files in [from] over the ones in [to]: the launcher icons (made by
+/// assets/logo/logo.py) and the web page the app loads in.
+void copyIcons(String from, String to) {
+  final Directory source = Directory(from);
+  if (!source.existsSync() || !Directory(to).existsSync()) {
+    return;
+  }
+  int count = 0;
+  for (final FileSystemEntity entity in source.listSync(recursive: true)) {
+    if (entity is File) {
+      final String name = entity.path.substring(source.path.length + 1).replaceAll('\\', '/');
+      final File target = File('$to/$name');
+      target.parent.createSync(recursive: true);
+      entity.copySync(target.path);
+      count++;
+    }
+  }
+  stdout.writeln('icons    $to ($count files)');
+}
+
 void replaceInFile(String path, Pattern from, String to) {
   final File file = File(path);
   if (!file.existsSync()) {
@@ -88,7 +108,7 @@ void replaceInFile(String path, Pattern from, String to) {
   final String changed = text.replaceFirst(from, to);
   if (changed != text) {
     file.writeAsStringSync(changed);
-    stdout.writeln('renamed  $path');
+    stdout.writeln('updated  $path');
   }
 }
 
@@ -107,6 +127,21 @@ void main() {
     RegExp(r'<key>CFBundleDisplayName</key>\s*<string>[^<]*</string>'),
     '<key>CFBundleDisplayName</key>\n\t<string>Tap Deck</string>',
   );
+
+  copyIcons('tool/icons/android', 'android/app/src/main/res');
+  copyIcons('tool/icons/ios', 'ios/Runner/Assets.xcassets/AppIcon.appiconset');
+  copyIcons('tool/icons/web', 'web');
+  copyIcons('tool/web', 'web'); // index.html with the loading screen
+  const String webManifest = 'web/manifest.json';
+  replaceInFile(webManifest, RegExp(r'"name": "[^"]*"'), '"name": "Tap Deck"');
+  replaceInFile(webManifest, RegExp(r'"short_name": "[^"]*"'), '"short_name": "Tap Deck"');
+  replaceInFile(webManifest, RegExp(r'"background_color": "[^"]*"'), '"background_color": "#0A0A09"');
+  replaceInFile(webManifest, RegExp(r'"theme_color": "[^"]*"'), '"theme_color": "#0A0A09"');
+  replaceInFile(webManifest, RegExp(r'"description": "[^"]*"'), '"description": "Makes and programs album cards for the Tap Deck."');
+  // The page has a wide layout, so an installed copy may turn with the tablet.
+  replaceInFile(webManifest, RegExp(r'"orientation": "[^"]*"'), '"orientation": "any"');
+  replaceInFile('web/index.html', RegExp(r'<title>[^<]*</title>'), '<title>Tap Deck</title>');
+  replaceInFile('web/index.html', RegExp(r'name="apple-mobile-web-app-title" content="[^"]*"'), 'name="apple-mobile-web-app-title" content="Tap Deck"');
 
   final File entitlements = File('ios/Runner/Runner.entitlements');
   if (Directory('ios/Runner').existsSync() && !entitlements.existsSync()) {

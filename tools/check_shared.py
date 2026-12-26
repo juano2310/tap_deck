@@ -9,7 +9,7 @@ import pathlib
 import shutil
 import sys
 
-OWN = {"board.cpp", "board.h", "config.h", "fonts_data.cpp", "gfx.h", "nfc.cpp", "panel_init.h", "ui.cpp", "ui.h", "tapdeck.ino"}
+OWN = {"board.cpp", "board.h", "config.h", "fonts_data.cpp", "gfx.h", "nfc.cpp", "panel_init.h", "ui.cpp", "ui.h", "tapdeck.ino", "build_opt.h"}
 root = pathlib.Path(__file__).resolve().parent.parent
 first, *others = [root / f"tapdeck-{v}" / "firmware" / "tapdeck" for v in ("2.8", "3.5-lcdwiki", "3.5-waveshare")]
 

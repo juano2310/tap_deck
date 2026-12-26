@@ -28,6 +28,10 @@ slot along the top, does not fit.
 UV artwork for this plate is in `case/out/uv/`; how to print it is in the
 [2.8" README](../tapdeck-2.8/README.md). Its origin and page size are the same.
 
+The top of a resting card is level with the top of the screen image. The screen cannot sit lower,
+because the USB plug needs the room under the board, so on this plate the card ledge and the reader
+sit 4.7 mm higher than on the 2.8" plate. The ledge itself is the same part.
+
 ## Differences when building it
 
 Screws, feet, reader, cards and assembly are as in the [2.8" README](../tapdeck-2.8/README.md), except:

@@ -9,6 +9,11 @@ import 'services/deck_client.dart';
 
 /// The saved cards and the link to the device. Screens listen to it.
 class AppController extends ChangeNotifier {
+  /// [open] makes the link to an address; tests bring their own.
+  AppController({DeckClient Function(String address)? open}) : _open = open ?? DeckClient.new;
+
+  final DeckClient Function(String address) _open;
+
   static const String _cardsKey = 'cards';
   static const String _hostKey = 'deckHost';
   static const String defaultHost = 'tapdeck.local';
@@ -38,7 +43,20 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  DeckClient get client => DeckClient(host);
+  /// The number the device gave for itself, while it answers there. Asking by number skips the
+  /// look-up of the ".local" name, which a phone does again for every request and which is slow.
+  String? _number;
+  DeckClient? _client;
+
+  /// The link to the device, the same one until the address changes.
+  DeckClient get client {
+    final String address = _number ?? host;
+    final DeckClient? open = _client;
+    if (open != null && open.host == address) {
+      return open;
+    }
+    return _client = _open(address);
+  }
 
   Future<void> load() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -89,6 +107,7 @@ class AppController extends ChangeNotifier {
     }
     deck = null;
     deckError = null;
+    _number = null;
     notifyListeners();
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setString(_hostKey, host);
@@ -106,9 +125,21 @@ class AppController extends ChangeNotifier {
     }
     _asking = true;
     try {
-      final DeckStatus answer = await client.status();
+      DeckStatus answer;
+      if (_number == null) {
+        answer = await client.status();
+      } else {
+        try {
+          answer = await client.status(limit: const Duration(seconds: 3));
+        } on DeckException catch (_) {
+          _number = null; // it may have a new number: find it by name again
+          answer = await client.status();
+        }
+      }
       deck = answer;
       deckError = null;
+      // Only a ".local" name says for sure that the phone is on the device's own network.
+      _number = host.endsWith('.local') && !answer.setupMode && answer.ip.isNotEmpty ? answer.ip : null;
     } on DeckException catch (e) {
       deck = _paused ? deck : null;
       deckError = e.message;

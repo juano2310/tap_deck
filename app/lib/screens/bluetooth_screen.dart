@@ -9,6 +9,7 @@ import '../services/deck_radio.dart';
 import '../services/firmware_feed.dart';
 import '../theme/fox_theme.dart';
 import '../widgets/firmware_section.dart';
+import '../widgets/fox_pane.dart';
 import '../widgets/fox_widgets.dart';
 
 /// The device over Bluetooth: choose its Wi-Fi and update its firmware, with no network needed.
@@ -39,6 +40,10 @@ class _BluetoothScreenState extends State<BluetoothScreen> {
   bool _restarting = false;
   String? _error;
   String? _note;
+
+  // Keeps the firmware section's place in an update when the screen changes between one
+  // column and two.
+  final GlobalKey _firmware = GlobalKey();
 
   @override
   void dispose() {
@@ -233,6 +238,7 @@ class _BluetoothScreenState extends State<BluetoothScreen> {
     ];
   }
 
+  /// The device and its firmware.
   List<Widget> _deckRows(DeckBle deck, DeckBleStatus status) {
     return <Widget>[
       const Headline('Tap Deck.'),
@@ -242,7 +248,7 @@ class _BluetoothScreenState extends State<BluetoothScreen> {
       if (status.ip.isNotEmpty) _value('Address', status.ip),
       const SizedBox(height: 32),
       FirmwareSection(
-        key: const ValueKey<String>('firmware'),
+        key: _firmware,
         board: status.board,
         version: status.version,
         feed: widget.feed,
@@ -259,6 +265,12 @@ class _BluetoothScreenState extends State<BluetoothScreen> {
         onBusy: (bool busy) => _show(() => _updating = busy),
         onInstalled: () {},
       ),
+    ];
+  }
+
+  /// The networks the device sees, and the one to join.
+  List<Widget> _wifiRows() {
+    return <Widget>[
       SectionLabel('Wi-Fi', trailing: _listing ? 'Looking' : null),
       for (int i = 0; i < _networks.length; i++) ...<Widget>[
         IndexRow(
@@ -295,12 +307,10 @@ class _BluetoothScreenState extends State<BluetoothScreen> {
     return PopScope(
       canPop: !_updating,
       child: FoxPage(
+        measure: double.infinity,
         top: FoxTopBar(
           busy: _connecting || _scan != null || _listing || _joining,
-          left: Align(
-            alignment: Alignment.centerLeft,
-            child: FoxTextAction(label: 'Back', onTap: _updating ? null : () => Navigator.of(context).pop()),
-          ),
+          left: FoxBack(enabled: !_updating),
           right: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: StatusTag(
@@ -309,11 +319,16 @@ class _BluetoothScreenState extends State<BluetoothScreen> {
             ),
           ),
         ),
-        body: ListView(children: <Widget>[
-          if (linked) ..._deckRows(deck, status) else ..._searchRows(),
-          if (note != null) BodyText(note),
-          if (error != null) AlertStrip(message: error, onDismiss: () => setState(() => _error = null)),
-        ]),
+        body: FoxColumns(
+          lead: linked ? _deckRows(deck, status) : _searchRows(),
+          side: linked ? _wifiRows() : const <Widget>[],
+          trail: <Widget>[
+            if (note != null) BodyText(note),
+            if (error != null) AlertStrip(message: error, onDismiss: () => setState(() => _error = null)),
+          ],
+          // The second column starts level with the first section, under the headline.
+          sideTop: const Headline(' '),
+        ),
       ),
     );
   }

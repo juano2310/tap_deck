@@ -4,7 +4,8 @@ Flutter app for Android, iOS and the web. It looks an album up from its share li
 the front and back of the card for UV printing, writes the link to the card, and sets the
 device up. It uses the Fox One theme and widgets (lib/theme, lib/widgets).
 
-GitHub Actions builds and tests it on every push. The Bluetooth and update parts were written where no
+GitHub Actions builds and tests it on every push, and publishes the web build at
+https://juano2310.github.io/tap_deck/app/ (the site's Connect link). The Bluetooth and update parts were written where no
 Flutter SDK could be installed, so the first run there is also their first compile.
 
 ## First run (PowerShell)
@@ -19,7 +20,7 @@ Flutter SDK could be installed, so the first run there is also their first compi
     flutter run -d chrome       # the browser
 
 `setup_platforms.dart` adds what the generated projects lack: the NFC and Bluetooth permissions, plain HTTP to
-the device on the home network, and the app name. On iOS, add the capability "Near Field
+the device on the home network, the app name, the app icon (the [logo](../README.md#logo), from `tool/icons`) and the web page with the loading screen (`tool/web`). On iOS, add the capability "Near Field
 Communication Tag Reading" to the Runner target once in Xcode.
 
 ## What each platform can do
@@ -40,6 +41,21 @@ In a browser, three things depend on other parties:
 - Apple's lookup is loaded as a script (JSONP), which Apple supports.
 - The cover image and song.link have to allow cross-origin reads. If a cover does not load in
   the browser, set another image address under Edit or make that card on a phone.
+
+## Wide screens
+
+On a tablet or in a browser window the card list stays on the left and the other screens open in the
+pane beside it. The list marks the card that is open, and the first screen of the pane says "Close"
+where a phone says "Back". Where the pane is wide enough, a screen uses two columns: the card artwork
+beside its rows, and what is playing and the rooms beside the device.
+
+The layout follows the size of the window, not the kind of device: the list gets its own place from
+720 wide and 480 high. So a phone on its side keeps one screen at a time, and an iPad in Split View
+does too while its part is narrow. A screen stays open, with what was typed and with an update that
+is running, when the window changes size or the tablet is turned.
+
+The iOS project that `flutter create` makes already runs on iPad in every orientation, so there is
+nothing to set up for it.
 
 ## Where the album details come from
 
@@ -65,7 +81,9 @@ there); until then the service's name is printed in the label style.
     lib/model/         Album, Track
     lib/services/      link parser, album lookup, device API client, Bluetooth, firmware feed, phone NFC
     lib/card/          card measurements and the painter used for preview and print files
-    lib/screens/       Cards, New card, Card, Edit, Program, Device, Bluetooth
-    lib/theme, widgets Fox One
-    test/              parser, lookup, device client, Bluetooth, updates, painter and screen tests
-    tool/              platform set-up script
+    lib/screens/       Cards, New card, Card, Edit, Program, Device, Bluetooth; home_screen.dart is
+                       the frame that puts the list and the pane side by side
+    lib/theme, widgets Fox One; fox_pane.dart has the pieces for wide screens
+    test/              parser, lookup, device client, Bluetooth, updates, painter, screen and layout tests
+    tool/              platform set-up script, launcher icons, and web/index.html: the page the web build
+                       loads in, with its loading screen

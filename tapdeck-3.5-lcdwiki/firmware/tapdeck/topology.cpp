@@ -31,8 +31,11 @@ void TopologyParser::onChar(char c) {
   if (c == '<') { inTag_ = true; overflow_ = false; tag_.clear(); return; }
   if (!inTag_) return;
   if (c == '>') { inTag_ = false; if (!overflow_) onTag(); return; }
+  if (overflow_) return;
   if (c == '\n' || c == '\r' || c == '\t') c = ' ';
-  if (tag_.size() < 3000) tag_ += c; else overflow_ = true;
+  if (tag_.size() < MAX_TAG) tag_ += c; else overflow_ = true;
+  // Only the group and member tags are of use. Any other is dropped as soon as its name shows.
+  if (tag_.size() == 9 && tag_ != "ZoneGroup") overflow_ = true;
 }
 
 void TopologyParser::onTag() {

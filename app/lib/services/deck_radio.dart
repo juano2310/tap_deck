@@ -242,12 +242,10 @@ class UniversalDeckRadio implements DeckRadio {
           throw const DeckException('The Tap Deck did not accept the pairing. Forget it in the Bluetooth settings, then connect again.');
         }
       }
-      // Longer packets and a quicker connection, where the system lets an app ask for them.
+      // Longer packets, where the system lets an app ask for them. The connection stays at its
+      // usual pace until an update asks for more (hurry).
       if (BleCapabilities.supportsRequestMtuApi) {
         await _quietly(() async => UniversalBle.requestMtu(id, 515));
-      }
-      if (BleCapabilities.supportsConnectionPriorityApi) {
-        await _quietly(() => UniversalBle.requestConnectionPriority(id, BleConnectionPriority.highPerformance));
       }
       final _UniversalLink link = _UniversalLink(id);
       try {
@@ -293,6 +291,19 @@ class _UniversalLink implements DeckLink {
   @override
   Future<void> write(String characteristic, Uint8List value, {required bool reply}) =>
       UniversalBle.write(id, DeckUuids.service, characteristic, value, withoutResponse: !reply);
+
+  @override
+  Future<void> hurry(bool on) async {
+    if (!BleCapabilities.supportsConnectionPriorityApi || _closed.isCompleted) {
+      return;
+    }
+    try {
+      await UniversalBle.requestConnectionPriority(
+        id,
+        on ? BleConnectionPriority.highPerformance : BleConnectionPriority.balanced,
+      );
+    } catch (_) {}
+  }
 
   @override
   Future<void> close() async {
