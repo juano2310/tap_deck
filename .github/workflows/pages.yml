@@ -1,8 +1,15 @@
-# Publishes https://juano2310.github.io/tap_deck/: the app as a web page, the USB installer under
-# /install/, and the latest firmware under /firmware/, which is where the apps look for updates.
+# Publishes the web site, https://juano2310.github.io/tap_deck/
+#
+#   /            the site (site/)
+#   /app/        the app as a web page: what the Connect link at the top right opens
+#   /install/    the USB installer
+#   /firmware/   the latest release, which is where the apps and the devices look for updates
 #
 # Runs after a release (workflow_run, because a release made by a workflow does not start others),
-# after a change to the app or the page, or by hand.
+# after a change to the site or the app, or by hand.
+#
+# If the app does not build, the site still goes out, with a page at /app/ that says so. The App
+# workflow is the one that fails loudly when the app is broken.
 #
 # One-time setup: Settings > Pages > Build and deployment > Source: GitHub Actions.
 
@@ -34,6 +41,9 @@ jobs:
     name: Build the site
     if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-latest
+    env:
+      SITE_PATH: /${{ github.event.repository.name }}
+      SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
     steps:
       - uses: actions/checkout@v4
 
@@ -42,14 +52,21 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Build the web app
+      - name: Build the app as a web page
+        id: app
+        continue-on-error: true
         working-directory: app
         run: |
           flutter create --platforms=web --org dev.tapdeck --project-name tap_deck .
-          sed -i 's#<title>[^<]*</title>#<title>Tap Deck</title>#' web/index.html
-          flutter build web --release --base-href /tap_deck/
+          # the page the app loads in (with its loading screen), the icons and the names
+          cp tool/web/index.html web/index.html
+          cp -r tool/icons/web/. web/
+          sed -i -e 's/"name": "[^"]*"/"name": "Tap Deck"/' -e 's/"short_name": "[^"]*"/"short_name": "Tap Deck"/' \
+                 -e 's/"background_color": "[^"]*"/"background_color": "#0A0A09"/' -e 's/"theme_color": "[^"]*"/"theme_color": "#0A0A09"/' \
+                 -e 's/"description": "[^"]*"/"description": "Makes and programs album cards for the Tap Deck."/' web/manifest.json
+          flutter build web --release --base-href "$SITE_PATH/app/"
 
-      - name: Download the latest release
+      - name: Get the latest release and the list of releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -59,13 +76,14 @@ jobs:
           else
             echo "::warning::No release yet, so the site has no firmware."
           fi
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 6 --json tagName,publishedAt,isDraft,isPrerelease > releases.json || echo "[]" > releases.json
 
-      - name: Add the firmware and the install page
-        run: python3 tools/build_site.py release app/build/web
+      - name: Put the site together
+        run: python3 tools/build_site.py -o _site --site-url "$SITE_URL" --repo "$GITHUB_REPOSITORY" --app app/build/web --release release --releases releases.json
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: app/build/web
+          path: _site
 
   deploy:
     name: Deploy

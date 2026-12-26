@@ -22,6 +22,9 @@ another display chip.
 A body that takes the plate with nine small teeth is the right one. UV artwork for this plate is in
 `case/out/uv/`; how to print it is in the [2.8" README](../tapdeck-2.8/README.md).
 
+The top of a resting card is level with the top of the screen image: on this plate the card ledge and
+the reader sit 2.1 mm higher than on the 2.8" plate. The ledge itself is the same part.
+
 ## Differences when building it
 
 As in the [2.8" README](../tapdeck-2.8/README.md), except:
@@ -42,7 +45,9 @@ As in the [2.8" README](../tapdeck-2.8/README.md), except:
 | SCL (GPIO7) | SCL |
 | GND | GND |
 
-![Back of the face plate, brackets in orange](docs/img/inside.png)
+![The face plate from behind: as printed, and with the display, its brackets and the reader fitted](docs/img/plate_back.png)
+
+This picture is made by `case/render_back.py`.
 
 ## Firmware
 

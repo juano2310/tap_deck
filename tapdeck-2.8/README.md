@@ -83,7 +83,8 @@ printing position and no supports.
 | `tapdeck-usb-socket-test.3mf` | USB socket test piece, optional | 0.16mm Standard @BBL H2D | 4 wall loops, seam at the back | 23 min, 8 g |
 
 Why those changes: four wall loops make the screw posts and bosses solid, which is what the M3
-screws bite into. The finer 0.16 mm layers are for the body's rounded top and corners. Seven
+screws bite into. Every hole a screw cuts its thread in opens with a small cone, 0.7 mm deep,
+which centres the screw as it starts. The finer 0.16 mm layers are for the body's rounded top and corners. Seven
 bottom and eight top layers make the 3 mm face plate solid right through. The test piece uses
 the body's settings so its fit is the body's fit.
 
@@ -141,8 +142,8 @@ the front.
 
 What is on it: a label over the screen, the name under it, and the card zone drawn like the NFC
 area on the Fox One case. Corner marks frame the place a card rests, the reader's antenna is a
-faint ghost where it really sits behind the plate, an album card is the mark in the middle of
-it, and three arrows run down to the ledge. A resting card covers everything but the corner
+faint ghost where it really sits behind the plate, the tap sign from the
+[logo](../README.md#logo) is in the middle of it, and three arrows run down to the ledge. A resting card covers everything but the corner
 marks and the label. The label capitals are 3.1 mm tall and the name's are 4.1 mm.
 
 | File | Use |
@@ -305,8 +306,8 @@ were run on a PC (`sh firmware/host/run_tests.sh`).
 The firmware starts on the real board and shows its set-up screen.
 
 Not checked: touch, the reader and a speaker on real hardware, the screens since 0.1.1 on the
-panel, and Bluetooth, updates and the return to the old version after a bad one. `flash.ps1 -Update` was run in PowerShell 7 on Linux only. The app has not been
-compiled. The position of the display glass on its board (7.7 mm from the top edge) was
+panel, and Bluetooth, updates and the return to the old version after a bad one. `flash.ps1 -Update` was run in PowerShell 7 on Linux only. The app's web and Android builds are
+made by GitHub Actions; the iPhone build has not been made. The position of the display glass on its board (7.7 mm from the top edge) was
 measured from photos and can be off by 0.7 mm; the window leaves 0.5 mm of slack. Measure the
 board's mounting holes (3.70 and 4.08 mm from the edges in the maker's drawing) before
 printing the full plate. The body has been printed once, in its first form, and failed at the top

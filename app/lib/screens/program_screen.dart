@@ -7,6 +7,7 @@ import '../model/album.dart';
 import '../services/deck_client.dart';
 import '../services/phone_nfc_stub.dart' if (dart.library.io) '../services/phone_nfc_mobile.dart';
 import '../theme/fox_theme.dart';
+import '../widgets/fox_pane.dart';
 import '../widgets/fox_widgets.dart';
 
 enum _Step { choose, waitingPhone, waitingDeck, done, failed }
@@ -173,10 +174,7 @@ class _ProgramScreenState extends State<ProgramScreen> {
 
     return FoxPage(
       top: FoxTopBar(
-        left: Align(
-          alignment: Alignment.centerLeft,
-          child: FoxTextAction(label: 'Back', onTap: waiting ? null : () => Navigator.of(context).pop()),
-        ),
+        left: FoxBack(enabled: !waiting),
       ),
       body: ListView(children: body),
       footer: footer,

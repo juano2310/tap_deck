@@ -93,13 +93,16 @@ bool rooms(const std::string& ip, std::vector<Room>& out) {
   uint8_t buf[256];
   size_t n;
   while ((n = h.read(buf, sizeof(buf))) > 0) p.feed((const char*)buf, n);
+  if (!h.complete()) return false;        // cut off on the way: the rooms after the cut would be missing
   out = p.finish();
   return !out.empty();
 }
 
-int transport(const std::string& ip) {
+namespace {
+
+int transport(const std::string& ip, Http& h) {
   std::string reply, state;
-  if (soap(ip, AVT_PATH, AVT, "GetTransportInfo", INSTANCE, &reply, 2000) != 200) return -1;
+  if (soap(ip, AVT_PATH, AVT, "GetTransportInfo", INSTANCE, &reply, 2000, &h) != 200) return -1;
   if (!text::xmlTag(reply, "CurrentTransportState", state)) return -1;
   if (state == "PLAYING") return 1;
   if (state == "PAUSED_PLAYBACK") return 2;
@@ -107,9 +110,9 @@ int transport(const std::string& ip) {
   return 0;
 }
 
-bool nowPlaying(const std::string& ip, Track& t) {
+bool nowPlaying(const std::string& ip, Track& t, Http& h) {
   std::string reply, v, meta, uri;
-  if (soap(ip, AVT_PATH, AVT, "GetPositionInfo", INSTANCE, &reply, 8000) != 200) return false;
+  if (soap(ip, AVT_PATH, AVT, "GetPositionInfo", INSTANCE, &reply, 8000, &h) != 200) return false;
   t = Track();
   if (text::xmlTag(reply, "Track", v)) t.number = atoi(v.c_str());
   if (text::xmlTag(reply, "TrackDuration", v)) { int s = text::hmsToSeconds(v); if (s > 0) t.duration = s; }
@@ -128,6 +131,19 @@ bool nowPlaying(const std::string& ip, Track& t) {
     t.artPath = uri.empty() ? std::string() : "/getaa?s=1&u=" + urlEncode(uri);
   }
   return true;
+}
+
+}  // namespace
+
+int status(const std::string& ip, Track& t) {
+  // One connection, kept open from one call to the next: the speaker is asked every second or
+  // two, and a new connection each time is a lot of traffic for nothing. Only the network task
+  // calls this.
+  static Http h;
+  h.keepOpen(true);
+  int state = transport(ip, h);
+  if (state < 0 || !nowPlaying(ip, t, h)) { h.close(); return -1; }
+  return state;
 }
 
 bool command(const std::string& ip, const char* action) {

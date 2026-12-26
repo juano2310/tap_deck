@@ -42,7 +42,7 @@ LEDGE_T = 2.4          # thickness of that ledge
 
 PLATE_T = 3.0
 MARGIN = 16.0          # card to right edge. The plate, body and card ledge are the 2.8" version's own
-TOP_MARGIN = 22.0      # plate top to the top of screen image and card (holds the legends)
+TOP_MARGIN = 22.0      # plate top to the top of a card on the 2.8" plate. Here the card sits higher: see CARD_V1
 
 # LCDwiki ES3C35P: 3.5" ESP32-S3 board. Sizes from the maker's drawing (3.5inch_ESP32-S3_touch_Size.pdf)
 PCB_W, PCB_H, PCB_T = 54.5, 101.5, 1.6
@@ -101,6 +101,7 @@ FIX_HEAD = 3.0         # the screw head sits this deep in the base
 FIX_SCREW = 12.0       # screw length
 
 PILOT = 2.5            # M3 into plastic
+LEAD = 0.7             # every hole a screw cuts its thread in opens with a cone this deep, which centres the screw as it starts
 CLEAR = 3.4            # M3 clearance
 CSK_D = 6.6
 
@@ -145,9 +146,12 @@ BOTTOM_MARGIN = 6.1
 PLATE_H = BOTTOM_MARGIN + RAIL_FLOOR + 0.3 + CARD_H + TOP_MARGIN   # 120.0
 AA_V1 = PCB_TOP_V - GLASS_TOP_TO_PCB_TOP - AA_TOP
 AA_V0 = AA_V1 - AA_H
-CARD_V1 = PLATE_H - TOP_MARGIN
+CARD_V1 = AA_V1                    # the top of a resting card is level with the top of the screen image.
+                                   # The screen cannot come down to the card (its USB plug needs the room under it),
+                                   # so the card ledge and the reader sit this much higher than on the 2.8" plate:
+CARD_RAISE = CARD_V1 - (PLATE_H - TOP_MARGIN)
 CARD_V0 = CARD_V1 - CARD_H
-RAIL_V0 = BOTTOM_MARGIN
+RAIL_V0 = BOTTOM_MARGIN + CARD_RAISE
 RAIL_V1 = RAIL_V0 + RAIL_FLOOR
 
 GLASS_U0 = AA_U0 - AA_SIDE
@@ -222,6 +226,13 @@ def cyl(u, v, d, w0, w1):
     return cq.Workplane("XY").circle(d / 2).extrude(w1 - w0).translate((u, v, w0))
 
 
+def lead_in(u, v, w, d=PILOT):
+    """the cone at the mouth of a screw hole: the hole starts at w and the screw goes in towards +w"""
+    wide = d / 2 + LEAD
+    cone = cq.Workplane("XY").circle(wide).workplane(offset=LEAD).circle(d / 2).loft().translate((u, v, w))
+    return cone.union(cyl(u, v, 2 * wide, w - 0.3, w + 0.001))
+
+
 def place(obj):
     """plate frame -> device frame"""
     return obj.rotate((0, 0, 0), (1, 0, 0), TILT).translate(T_ORIGIN)
@@ -287,7 +298,7 @@ def make_plate():
     p = p.cut(box(PCB_U0 - 0.6, PCB_U0 + PCB_W + 0.6, PCB_V0 - 0.6, PCB_V0 + 20, PCB_BACK_W - PARTS_T - 0.8, -PLATE_T))
     for uc in FIX_U:
         hole = cq.Workplane("XY").circle(PILOT / 2).extrude(FIX_HEAD + FIX_SCREW - FIX_SEAT + 2.0).translate((FRAME + uc, FIX_Y, FIX_SEAT - 1))
-        p = p.cut(unplace(hole))
+        p = p.cut(unplace(hole.union(lead_in(FRAME + uc, FIX_Y, FIX_SEAT))))
 
     # relief so the display glass sits 1.6 mm behind the front
     p = p.cut(box(GLASS_U0 - GLASS_CLEAR, GLASS_U0 + GLASS_W + GLASS_CLEAR,
@@ -310,7 +321,7 @@ def make_plate():
             b = b.cut(box(u - 5, u + 5, GLASS_V0 - 1.4, v + 5, -PLATE_T - BOSS_H - 1, 0))
         p = p.union(b)
     for (u, v) in HOLES:
-        p = p.cut(cyl(u, v, PILOT, -PLATE_T - BOSS_H - 1, -1.0))
+        p = p.cut(cyl(u, v, PILOT, -PLATE_T - BOSS_H - 1, -1.0)).cut(lead_in(u, v, -PLATE_T - BOSS_H))
 
     # PN532: two screw posts under its own holes, and a pad with a guide at the other two corners
     g, leg, gt = 0.3, 8.0, 1.6
@@ -334,7 +345,7 @@ def make_plate():
     for (u, v) in NFC_BOSSES:
         p = p.union(cyl(u, v, 6.5, -PLATE_T - NFC_PAD, -PLATE_T))
     for (u, v) in NFC_BOSSES:                          # an M3 x 6 through the 1.6 mm board stops short of the end
-        p = p.cut(cyl(u, v, PILOT, -PLATE_T - NFC_PAD - 1, -1.0))
+        p = p.cut(cyl(u, v, PILOT, -PLATE_T - NFC_PAD - 1, -1.0)).cut(lead_in(u, v, -PLATE_T - NFC_PAD))
 
     # card rail bosses pass through the plate
     for (u, v) in RAIL_SCREWS:
@@ -360,7 +371,7 @@ def make_rail():
     for (u, v) in RAIL_SCREWS:
         r = r.union(cyl(u, v, RAIL_BOSS_D, -PLATE_T, 0))
     for (u, v) in RAIL_SCREWS:
-        r = r.cut(cyl(u, v, PILOT, -PLATE_T - 1, RAIL_W_OUT - 0.7))
+        r = r.cut(cyl(u, v, PILOT, -PLATE_T - 1, RAIL_W_OUT - 0.7)).cut(lead_in(u, v, -PLATE_T))
     return r
 
 
@@ -495,6 +506,7 @@ def make_body(feet=True):
     body = body.cut(tunnel)
     body = body.cut(cyl(sx, SOCKET_CLAMP_Y, PILOT, -1, SOCKET_Z))
     body = body.cut(cyl(sx, SOCKET_CLAMP_Y, CLAMP_HEAD_D, -1, CLAMP_HEAD_DEPTH))
+    body = body.cut(lead_in(sx, SOCKET_CLAMP_Y, CLAMP_HEAD_DEPTH))
 
     # feet: a hole right through the base for each stem, on a pad that makes the base 3 mm there.
     # The front pair sits at the front edge, under the sloping front wall, which is high enough there

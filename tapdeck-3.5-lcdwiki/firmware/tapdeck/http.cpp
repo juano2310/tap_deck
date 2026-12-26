@@ -24,19 +24,31 @@ bool Http::line(std::string& out) {
 int Http::request(const std::string& host, uint16_t port, const char* method, const std::string& path,
                   const char* headers, const std::string& body, uint32_t timeoutMs) {
   timeout_ = timeoutMs;
-  remaining_ = -1; chunked_ = false; done_ = false; chunkLeft_ = 0;
-  c_.stop();
+  bool reuse = keep_ && !chunked_ && remaining_ == 0 && host == host_ && port == port_ && c_.connected();
   IPAddress ip;
   if (!ip.fromString(host.c_str())) return -1;
-  if (!c_.connect(ip, port, (int32_t)timeoutMs)) return -1;
-  c_.setNoDelay(true);
   std::string head = std::string(method) + " " + path + " HTTP/1.1\r\nHost: " + host + ":" + std::to_string(port) +
-                     "\r\nConnection: close\r\nUser-Agent: TapDeck\r\n" + headers;
+                     "\r\nConnection: " + (keep_ ? "keep-alive" : "close") + "\r\nUser-Agent: TapDeck\r\n" + headers;
   if (!body.empty() || method[0] == 'P') head += "Content-Length: " + std::to_string(body.size()) + "\r\n";
   head += "\r\n";
-  c_.write((const uint8_t*)head.data(), head.size());
-  if (!body.empty()) c_.write((const uint8_t*)body.data(), body.size());
+  for (;;) {
+    if (!reuse) {
+      c_.stop();
+      if (!c_.connect(ip, port, (int32_t)timeoutMs)) return -1;
+      c_.setNoDelay(true);
+      host_ = host;
+      port_ = port;
+    }
+    c_.write((const uint8_t*)head.data(), head.size());
+    if (!body.empty()) c_.write((const uint8_t*)body.data(), body.size());
+    int status = replyHead();
+    if (status >= 0 || !reuse) return status;
+    reuse = false;                       // the speaker had closed it meanwhile: once more, on a new one
+  }
+}
 
+int Http::replyHead() {
+  remaining_ = -1; chunked_ = false; done_ = false; whole_ = false; chunkLeft_ = 0;
   std::string l;
   if (!line(l) || l.size() < 12) return -1;
   int status = atoi(l.c_str() + 9);
@@ -46,6 +58,7 @@ int Http::request(const std::string& host, uint16_t port, const char* method, co
     else if (l.compare(0, 18, "transfer-encoding:") == 0 && l.find("chunked") != std::string::npos) chunked_ = true;
   }
   if (chunked_) remaining_ = -1;
+  whole_ = remaining_ == 0;              // a reply without a body is whole as it is
   return status;
 }
 
@@ -79,7 +92,7 @@ size_t Http::read(uint8_t* buf, size_t n) {
       if (!line(l)) { done_ = true; return 0; }
       if (l.empty() && !line(l)) { done_ = true; return 0; }   // CRLF after the previous chunk
       chunkLeft_ = strtol(l.c_str(), nullptr, 16);
-      if (chunkLeft_ <= 0) { done_ = true; return 0; }
+      if (chunkLeft_ <= 0) { done_ = true; whole_ = l[0] == '0'; return 0; }   // the closing chunk has size 0
     }
     if ((long)n > chunkLeft_) n = chunkLeft_;
     size_t r = rawRead(buf, n);
@@ -90,7 +103,12 @@ size_t Http::read(uint8_t* buf, size_t n) {
   if (remaining_ == 0) { done_ = true; return 0; }
   if (remaining_ > 0 && (long)n > remaining_) n = remaining_;
   size_t r = rawRead(buf, n);
-  if (remaining_ > 0) remaining_ -= r;
+  if (remaining_ > 0) {
+    remaining_ -= r;
+    if (remaining_ == 0) whole_ = true;
+  } else if (r == 0) {
+    whole_ = !c_.connected();            // no length was given: the body ends where the speaker closes
+  }
   if (r == 0) done_ = true;
   return r;
 }
@@ -109,6 +127,9 @@ std::string Http::readAll(size_t cap) {
   std::string out;
   uint8_t buf[256];
   size_t r;
+  // The speaker says how long the reply is: take that much memory once. A text that grows by
+  // itself doubles its memory each time, and needs the old and the new piece while it does.
+  if (remaining_ > 0) out.reserve((size_t)remaining_ < cap ? (size_t)remaining_ : cap + sizeof(buf));
   while ((r = read(buf, sizeof(buf))) > 0) {
     if (out.size() < cap) out.append((const char*)buf, r);
   }

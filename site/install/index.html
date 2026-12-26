@@ -2,60 +2,64 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Install Tap Deck</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a0a09">
+<link rel="icon" href="%BASE%favicon.svg" type="image/svg+xml">
+<link rel="icon" href="%BASE%favicon.png" type="image/png" sizes="48x48">
+<link rel="apple-touch-icon" href="%BASE%apple-touch-icon.png">
+<link rel="stylesheet" href="%BASE%site.css">
+<title>Install the firmware. Tap Deck</title>
+<meta name="description" content="Install the Tap Deck firmware on a new board from the browser, over USB.">
+<link rel="canonical" href="%SITE_URL%install/">
 <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
-<style>
-@font-face{font-family:Inter;src:url(Inter-Regular.otf);font-weight:400}
-@font-face{font-family:Inter;src:url(Inter-Medium.otf);font-weight:500}
-@font-face{font-family:JetBrains Mono;src:url(JetBrainsMono-Medium.ttf);font-weight:500}
-*{box-sizing:border-box}
-body{margin:0;background:#0A0A09;color:#F2F1EC;font:400 15px/1.45 Inter,system-ui,sans-serif}
-main{max-width:640px;margin:0 auto;padding:0 24px 64px}
-header{display:flex;justify-content:space-between;align-items:center;height:52px;border-bottom:1px solid #2A2A27;margin:0 -24px;padding:0 24px}
-a{color:inherit}
-.lab,header a,button{font:500 11px/1.3 "JetBrains Mono",Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;text-decoration:none}
-.lab{color:#8E8D86}
-h1{font-size:40px;line-height:1.02;font-weight:500;letter-spacing:-1.2px;margin:40px 0 20px}
-p{color:#B5B4AC;margin:0 0 20px}
-.board{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 0;border-bottom:1px solid #2A2A27}
-.board strong{display:block;font-weight:400;font-size:20px;letter-spacing:-.3px;margin-bottom:4px}
-.board:first-of-type{border-top:1px solid #2A2A27}
-button{height:48px;padding:0 18px;border:1px solid #F2F1EC;background:none;color:#F2F1EC;cursor:pointer}
-button:hover,button:focus-visible{background:#F2F1EC;color:#0A0A09}
-.no{color:#FF6A3D}
-.board div{flex:none}
-esp-web-install-button{text-align:right}
-esp-web-install-button:not(:defined){visibility:hidden}
-esp-web-install-button:not(:defined) .no{display:none}
-ol{color:#B5B4AC;padding-left:20px;margin:32px 0}
-li{margin-bottom:8px}
-@media(max-width:480px){.board{flex-direction:column;align-items:stretch}esp-web-install-button{text-align:left}}
-</style>
 </head>
-<body>
+<body class="fox">
+<header class="fox-sitenav">
+  <a class="fox-wordmark" href="%BASE%" aria-label="Tap Deck, home">Tap Deck</a>
+  <nav aria-label="Site">
+    <ul class="fox-sitenav__links">
+      <li><a href="%BASE%#demo">Demo</a></li>
+      <li><a href="%BASE%#cards">Cards</a></li>
+      <li><a href="%BASE%#hardware">Hardware</a></li>
+      <li><a href="%BASE%#build">Build</a></li>
+      <li><a href="%BASE%#firmware">Firmware</a></li>
+    </ul>
+  </nav>
+  <a class="fox-action fox-sitenav__end" href="%BASE%app/">Connect</a>
+</header>
 <main>
-<header><span class="lab" style="color:#F2F1EC">Tap Deck</span><a href="../">Open the app</a></header>
-<h1>Install over USB.</h1>
-<p>For a new board, or one with firmware older than 0.2.0. After this, updates go over Wi-Fi or Bluetooth from the app. <span id="version"></span></p>
-<p id="none" class="no" hidden>No firmware has been published yet.</p>
-<div id="boards">
-<div class="board"><div><strong>2.8" ESP32</strong><span class="lab">NiceMCU-32S-DEV</span></div>
-<esp-web-install-button manifest="2.8.json"><button slot="activate">Install</button><span slot="unsupported" class="no">Use Chrome or Edge on a computer.</span><span slot="not-allowed" class="no">Open this page over https.</span></esp-web-install-button></div>
-<div class="board"><div><strong>3.5" LCDwiki</strong><span class="lab">ES3C35P</span></div>
-<esp-web-install-button manifest="3.5-lcdwiki.json"><button slot="activate">Install</button><span slot="unsupported" class="no">Use Chrome or Edge on a computer.</span><span slot="not-allowed" class="no">Open this page over https.</span></esp-web-install-button></div>
-<div class="board"><div><strong>3.5" Waveshare</strong><span class="lab">ESP32-S3-Touch-LCD-3.5</span></div>
-<esp-web-install-button manifest="3.5-waveshare.json"><button slot="activate">Install</button><span slot="unsupported" class="no">Use Chrome or Edge on a computer.</span><span slot="not-allowed" class="no">Open this page over https.</span></esp-web-install-button></div>
-</div>
-<ol>
-<li>Plug the board into this computer with a data cable.</li>
-<li>Press Install next to your board and choose its port.</li>
-<li>Leave "Erase device" off to keep the Wi-Fi and room.</li>
-<li>If it stops at connecting, hold the BOOT button and try again.</li>
-</ol>
+  <div class="page">
+    <h1 class="fox-display">Install over USB.</h1>
+    <p>For a new board, or one with firmware older than 0.2.0. After this, updates go over Wi-Fi or Bluetooth from the app. <span id="version"></span></p>
+    <p class="install__no" id="none" hidden>No firmware has been published yet.</p>
+    <p class="install__no" id="blocked" hidden>The installer did not load. Check the connection and load the page again.</p>
+  </div>
+  <div id="boards">
+    <div class="install__row"><span class="fox-index-row__main"><span class="fox-index-row__title">2.8 inch ESP32</span><span class="fox-index-row__detail">NiceMCU-32S-DEV</span></span>
+      <esp-web-install-button manifest="2.8.json"><button class="fox-button" slot="activate">Install</button><span slot="unsupported" class="install__no">Use Chrome or Edge on a computer.</span><span slot="not-allowed" class="install__no">Open this page over https.</span></esp-web-install-button></div>
+    <div class="install__row"><span class="fox-index-row__main"><span class="fox-index-row__title">3.5 inch LCDwiki</span><span class="fox-index-row__detail">ES3C35P</span></span>
+      <esp-web-install-button manifest="3.5-lcdwiki.json"><button class="fox-button" slot="activate">Install</button><span slot="unsupported" class="install__no">Use Chrome or Edge on a computer.</span><span slot="not-allowed" class="install__no">Open this page over https.</span></esp-web-install-button></div>
+    <div class="install__row"><span class="fox-index-row__main"><span class="fox-index-row__title">3.5 inch Waveshare</span><span class="fox-index-row__detail">ESP32-S3-Touch-LCD-3.5</span></span>
+      <esp-web-install-button manifest="3.5-waveshare.json"><button class="fox-button" slot="activate">Install</button><span slot="unsupported" class="install__no">Use Chrome or Edge on a computer.</span><span slot="not-allowed" class="install__no">Open this page over https.</span></esp-web-install-button></div>
+  </div>
+  <div class="band">
+    <span class="fox-section-label">How</span>
+    <ol class="steps">
+      <li>Plug the board into this computer with a data cable.</li>
+      <li>Press Install next to your board and choose its port.</li>
+      <li>Leave "Erase device" off to keep the Wi-Fi and the room.</li>
+      <li>If it stops at connecting, hold the BOOT button and try again.</li>
+    </ol>
+    <div class="actions"><a class="fox-button" href="%BASE%app/">Open the app</a><a class="fox-button" href="%BASE%">Back to the site</a></div>
+  </div>
 </main>
 <script>
-fetch("../firmware/manifest.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(m=>{document.getElementById("version").textContent="Latest version: "+m.version+"."}).catch(()=>{document.getElementById("none").hidden=false;document.getElementById("boards").hidden=true});
+fetch("../firmware/manifest.json", { cache: "no-store" }).then(r => { if (!r.ok) throw 0; return r.json(); })
+  .then(m => { document.getElementById("version").textContent = "The latest version is " + m.version + "."; })
+  .catch(() => { document.getElementById("none").hidden = false; document.getElementById("boards").hidden = true; });
+// the Install buttons come from a script on another site: say so if it has not arrived
+setTimeout(() => { if (!customElements.get("esp-web-install-button")) document.getElementById("blocked").hidden = false; }, 8000);
 </script>
 </body>
 </html>

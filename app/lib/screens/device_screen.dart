@@ -7,6 +7,7 @@ import '../app_controller.dart';
 import '../services/deck_client.dart';
 import '../theme/fox_theme.dart';
 import '../widgets/firmware_section.dart';
+import '../widgets/fox_pane.dart';
 import '../widgets/fox_widgets.dart';
 import 'bluetooth_screen.dart';
 
@@ -28,6 +29,11 @@ class _DeviceScreenState extends State<DeviceScreen> {
   String? _error;
   String? _note;
   bool _updating = false;
+
+  // The firmware section keeps its place in an update when the screen changes between one
+  // column and two. A new version gets a new key, which starts the section afresh.
+  GlobalKey _firmware = GlobalKey();
+  String _firmwareOf = '';
 
   @override
   void initState() {
@@ -114,7 +120,8 @@ class _DeviceScreenState extends State<DeviceScreen> {
         final String? note = _note;
         final DeckClient client = widget.controller.client;
 
-        final List<Widget> rows = <Widget>[
+        // In one column: [lead], [play], [trail]. In two, [play] stands beside the others.
+        final List<Widget> lead = <Widget>[
           Headline(deck == null ? 'Tap Deck.' : (deck.setupMode ? 'Join Wi-Fi.' : 'Tap Deck.')),
           if (!widget.controller.bluetoothOnly) ...<Widget>[
             const SectionLabel('Address'),
@@ -134,9 +141,15 @@ class _DeviceScreenState extends State<DeviceScreen> {
             ),
           ]),
         ];
+        final List<Widget> play = <Widget>[];
+        final List<Widget> trail = <Widget>[];
 
         if (deck != null) {
-          rows.addAll(<Widget>[
+          if (deck.version != _firmwareOf) {
+            _firmwareOf = deck.version;
+            _firmware = GlobalKey();
+          }
+          lead.addAll(<Widget>[
             const SizedBox(height: 14),
             const SectionLabel('Device'),
             _value('Address', deck.ip.isEmpty ? '192.168.4.1' : deck.ip),
@@ -145,7 +158,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
             _value('Speakers', deck.speakersFound ? 'Found' : 'None found yet'),
             const SizedBox(height: 32),
             FirmwareSection(
-              key: ValueKey<String>('firmware ${deck.version}'),
+              key: _firmware,
               board: deck.board,
               version: deck.version,
               install: (Uint8List image, void Function(double done) onProgress) => client.update(image, onProgress),
@@ -156,7 +169,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
 
           if (!deck.setupMode) {
             final bool playing = deck.playState == 'playing';
-            rows.addAll(<Widget>[
+            play.addAll(<Widget>[
               SectionLabel('Now playing', trailing: deck.playState),
               Padding(
                 padding: const EdgeInsets.fromLTRB(FoxSpace.page, 18, FoxSpace.page, 0),
@@ -179,26 +192,26 @@ class _DeviceScreenState extends State<DeviceScreen> {
               const SectionLabel('Room'),
             ]);
             if (_rooms.isEmpty) {
-              rows.add(const Padding(
+              play.add(const Padding(
                 padding: EdgeInsets.only(top: FoxSpace.rowV),
                 child: BodyText('No speakers found yet.'),
               ));
             }
             for (int i = 0; i < _rooms.length; i++) {
               final DeckRoom room = _rooms[i];
-              rows.add(IndexRow(
+              play.add(IndexRow(
                 index: i + 1,
                 title: room.name,
                 detail: room.selected ? 'Plays here' : null,
                 trailing: room.selected ? '\u2022' : '\u2192',
                 onTap: () => _pick(room),
               ));
-              rows.add(const Hairline());
+              play.add(const Hairline());
             }
-            rows.add(const SizedBox(height: 32));
+            play.add(const SizedBox(height: 32));
           }
 
-          rows.addAll(<Widget>[
+          trail.addAll(<Widget>[
             const SectionLabel('Wi-Fi'),
             Padding(
               padding: const EdgeInsets.fromLTRB(FoxSpace.page, 18, FoxSpace.page, 18),
@@ -219,26 +232,24 @@ class _DeviceScreenState extends State<DeviceScreen> {
             ]),
           ]);
         } else if (!widget.controller.bluetoothOnly) {
-          rows.add(const BodyText(
+          trail.add(const BodyText(
             'The address is on the device\u2019s screen. A new device is set up over Bluetooth, or on its own network: join TapDeck-Setup, then connect to 192.168.4.1.',
           ));
         }
 
         if (note != null) {
-          rows.add(BodyText(note));
+          trail.add(BodyText(note));
         }
         if (error != null) {
-          rows.add(AlertStrip(message: error, onDismiss: () => setState(() => _error = null)));
+          trail.add(AlertStrip(message: error, onDismiss: () => setState(() => _error = null)));
         }
 
         return PopScope(
           canPop: !_updating,
           child: FoxPage(
+            measure: double.infinity,
             top: FoxTopBar(
-              left: Align(
-                alignment: Alignment.centerLeft,
-                child: FoxTextAction(label: 'Back', onTap: _updating ? null : () => Navigator.of(context).pop()),
-              ),
+              left: FoxBack(enabled: !_updating),
               right: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: StatusTag(
@@ -247,7 +258,8 @@ class _DeviceScreenState extends State<DeviceScreen> {
                 ),
               ),
             ),
-            body: ListView(children: rows),
+            // The second column starts level with the first section, under the headline.
+            body: FoxColumns(lead: lead, side: play, trail: trail, sideTop: const Headline(' ')),
           ),
         );
       },

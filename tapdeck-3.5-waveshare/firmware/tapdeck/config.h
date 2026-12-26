@@ -28,6 +28,4 @@
 #define EXPANDER_LCD_RST 1          // its pin 1 is the display's reset
 #define NFC_ADDR 0x24
 
-#define BACKLIGHT_FULL 100
-#define BACKLIGHT_DIM 18
-#define DIM_AFTER_MS (3UL * 60UL * 1000UL)   // idle screen dims after this long
+#define BACKLIGHT_PERCENT 80        // steady; the screen never dims

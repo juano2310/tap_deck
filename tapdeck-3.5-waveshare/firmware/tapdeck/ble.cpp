@@ -14,6 +14,9 @@
 // "max" in the reply to 'U' is the longest value one data write may have on this connection.
 // The app may have WINDOW bytes on the way that were not acknowledged yet. They wait in a buffer,
 // so writing to flash never holds up the Bluetooth stack.
+//
+// Bluetooth and Wi-Fi share one radio. The link is quick only while an update is sent (pace());
+// a quick link the whole time leaves Wi-Fi too little air, and the speakers stop answering.
 #include "ble.h"
 
 #include <Arduino.h>
@@ -52,6 +55,18 @@ std::atomic<uint16_t> longest{20};            // bytes in one write on this conn
 std::atomic<uint32_t> code{0};                // code on the screen + 1, 0 for none
 std::atomic<uint32_t> codeSince{0};
 
+constexpr uint16_t NOBODY = 0xFFFF;
+std::atomic<uint16_t> phone{NOBODY};          // handle of the connection
+
+// How often the two sides meet, in units of 1.25 ms, and how long the link survives silence, in
+// units of 10 ms: 6 s, more than a search for networks keeps the radio.
+void pace(bool quick) {
+  uint16_t h = phone;
+  if (h == NOBODY) return;
+  if (quick) NimBLEDevice::getServer()->updateConnParams(h, 12, 24, 0, 600);    // 15 to 30 ms
+  else NimBLEDevice::getServer()->updateConnParams(h, 24, 40, 0, 600);          // 30 to 50 ms
+}
+
 void send(const String& json) {
   event->setValue((const uint8_t*)json.c_str(), json.length());
   for (int i = 0; i < 40 && !event->notify(); i++) delay(5);   // out of buffers: wait for some
@@ -64,11 +79,13 @@ void sendError(const char* of, const std::string& text) {
 struct ServerEvents : NimBLEServerCallbacks {
   void onConnect(NimBLEServer* server, NimBLEConnInfo& c) override {
     gone = false;
-    server->updateConnParams(c.getConnHandle(), 12, 24, 0, 400);   // 15 to 30 ms: quick enough to update over
+    phone = c.getConnHandle();
+    pace(false);
     Serial.printf("[ble] connected\n");
   }
   void onDisconnect(NimBLEServer*, NimBLEConnInfo&, int reason) override {
     gone = true;
+    phone = NOBODY;
     code = 0;
     Serial.printf("[ble] disconnected (%d)\n", reason);
   }
@@ -125,13 +142,16 @@ struct DataEvents : NimBLECharacteristicCallbacks {
   }
 } dataEvents;
 
+// 120 ms on each channel, not the 300 ms Arduino takes: the radio is back before the phone gives up.
+int scan() { return WiFi.scanNetworks(false, false, false, 120); }
+
 void listNetworks() {
-  int n = WiFi.scanNetworks();
+  int n = scan();
   if (n < 0 && WiFi.status() != WL_CONNECTED) {      // it is busy trying to join: pause that for the scan
     WiFi.setAutoReconnect(false);
     WiFi.disconnect();
     delay(200);
-    n = WiFi.scanNetworks();
+    n = scan();
     WiFi.setAutoReconnect(true);
     bool known;
     { app::Guard g; known = !app::state.ssid.empty(); }
@@ -154,6 +174,7 @@ void listNetworks() {
 
 void endUpdate() {
   updating = false;
+  pace(false);
   vTaskDelay(pdMS_TO_TICKS(50));                // let a write that is under way finish with the buffer
   if (incoming) { vStreamBufferDelete(incoming); incoming = nullptr; }
 }
@@ -169,6 +190,7 @@ void startUpdate(const std::string& c) {
   expected = 0;
   lost = false;
   updating = true;
+  pace(true);
   send(String("{\"t\":\"ok\",\"of\":\"U\",\"max\":") + (unsigned)longest + "}");
 }
 
@@ -261,6 +283,8 @@ void begin() {
   a->start();
   Serial.printf("[ble] on, %u free memory\n", (unsigned)ESP.getFreeHeap());
 }
+
+bool connected() { return phone != NOBODY; }
 
 std::string pairingCode() {
   uint32_t c = code;
