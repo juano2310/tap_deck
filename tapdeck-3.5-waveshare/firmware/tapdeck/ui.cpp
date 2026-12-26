@@ -46,10 +46,10 @@ Color statusColor(Status s) {
   }
 }
 
-// Top bar: wordmark left, status tag or text action right.
+// Top bar: the mark and the name left, status tag or text action right.
 void topBar(Status st, const char* tag, bool action = false) {
   Strip s(0, 0, W, BAR_H + 1, BG);
-  s.text(fontWordmark, M, 37, "TAP DECK", TEXT, 0, 1);
+  s.text(fontWordmark, M, 37, "\xEE\x80\x80" "TAP DECK", TEXT, 0, 1);   // U+E000 is the mark, see tools/mkfonts.py
   std::string t = upper(tag);
   int tw = textWidth(fontLabel, t.c_str());
   if (action) {

@@ -28,7 +28,7 @@
 <script type="application/json" id="shots">%SHOTS%</script>
 <script src="site.js" defer></script>
 <script type="speculationrules">{"prefetch":[{"where":{"or":[{"href_matches":"%BASE%app/"},{"href_matches":"%BASE%install/"}]},"eagerness":"moderate"}]}</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Tap Deck","url":"%SITE_URL%","description":"An NFC album player for Sonos that you build yourself."}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Tap Deck","url":"%SITE_URL%","description":"An NFC album player for Sonos that you build yourself.","publisher":{"@type":"Organization","name":"Risso Design","url":"https://rissodesign.com/"}}</script>
 </head>
 <body class="fox">
 <a class="skip fox-button fox-button--filled" href="#main">Skip to the content</a>
@@ -196,12 +196,28 @@
       <h2 class="fox-title" id="firmware-title">Firmware</h2>
       <a class="fox-action" href="https://github.com/juano2310/tap_deck/releases">All releases &rarr;</a>
     </div>
-    <p class="news__note">The app shows which version is installed and installs a new one over Wi-Fi or Bluetooth. The device checks each file before it switches, and goes back to the old version if the new one does not stay up.</p>
+    <p class="news__note">The app shows which version is installed and installs a new one over Wi-Fi or Bluetooth. The device checks each file before it switches, and goes back to the old version if the new one does not stay up. A new board gets its first version over USB, from this site.</p>
+    <div class="actions"><a class="fox-button" href="install/">Install over USB</a></div>
     <div class="news__rows">
 <!-- releases:start -->
       <a class="fox-news__row" href="https://github.com/juano2310/tap_deck/releases"><span class="fox-news__date">Releases</span><span class="fox-news__title">Every version is on GitHub.</span><span class="fox-news__more">Open &rarr;</span></a>
 <!-- releases:end -->
     </div>
+  </section>
+
+  <section class="band" id="studio" aria-labelledby="studio-title">
+    <span class="fox-section-label">Risso Design</span>
+    <div class="band__head">
+      <h2 class="fox-title" id="studio-title">From the same bench.</h2>
+      <p>Tap Deck is a Risso Design project. The studio makes small devices whole: the circuit board, the printed body, the firmware and the app.</p>
+    </div>
+    <ul class="rows">
+      <li><a class="fox-index-row" href="https://juano2310.github.io/Open_Clock/"><span class="fox-index-row__main"><span class="fox-index-row__title">Open Clock</span><span class="fox-index-row__detail">A round desk display with watch faces and small apps</span></span><span class="fox-index-row__arrow" aria-hidden="true">&rarr;</span></a></li>
+      <li><a class="fox-index-row" href="https://juano2310.github.io/Orchestrator/"><span class="fox-index-row__main"><span class="fox-index-row__title">The Orchestrator</span><span class="fox-index-row__detail">A macropad that shows what your coding agents are doing</span></span><span class="fox-index-row__arrow" aria-hidden="true">&rarr;</span></a></li>
+      <li><a class="fox-index-row" href="https://rissodesign.com/tools/svg-vectorizer/index.html"><span class="fox-index-row__main"><span class="fox-index-row__title">SVG Vectorizer</span><span class="fox-index-row__detail">Free tool. Turns a picture into SVG shapes, in the browser</span></span><span class="fox-index-row__arrow" aria-hidden="true">&rarr;</span></a></li>
+      <li><a class="fox-index-row" href="https://rissodesign.com/tools/mesh-step-forge/index.html"><span class="fox-index-row__main"><span class="fox-index-row__title">Mesh STEP Forge</span><span class="fox-index-row__detail">Free tool. Turns an STL into a STEP solid, in the browser</span></span><span class="fox-index-row__arrow" aria-hidden="true">&rarr;</span></a></li>
+    </ul>
+    <div class="actions"><a class="fox-button" href="https://rissodesign.com/">Visit Risso Design</a></div>
   </section>
 </main>
 
@@ -209,6 +225,7 @@
   <div class="footer__lead">
     <span class="fox-wordmark">%MARK%Tap Deck</span>
     <p>An NFC album player for Sonos that you build yourself.</p>
+    <p>By <a href="https://rissodesign.com/">Risso Design</a></p>
   </div>
   <ul class="fox-footer__col">
     <li class="fox-label">On this page</li>
@@ -232,6 +249,7 @@
     <li><a href="https://github.com/juano2310/tap_deck/releases">Releases</a></li>
     <li><a href="install/">Install firmware</a></li>
     <li><a href="app/" data-app>Open the app</a></li>
+    <li><a href="https://rissodesign.com/">Risso Design</a></li>
   </ul>
   <p class="fox-footer__legal fox-label">Tap Deck is an independent project. Sonos, Spotify, Apple Music, Tidal and Deezer are trademarks of their owners. The album covers come from Apple Music and belong to their owners.</p>
 </footer>

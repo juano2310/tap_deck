@@ -2,11 +2,14 @@
 """Bake Inter and JetBrains Mono into 4-bit alpha bitmap fonts for the screen.
 Writes ../tapdeck/fonts_data.cpp. Run again after changing sizes or character sets."""
 import os
+import sys
 import freetype
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, "..", "..", "..", "assets", "fonts")
 OUT = os.path.join(HERE, "..", "tapdeck", "fonts_data.cpp")
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "assets", "logo"))
+MARK = 0xE000   # the logo's tap sign, as one more glyph of the wordmark font: it is drawn with the name
 
 ASCII = [chr(c) for c in range(0x20, 0x7F)]
 LATIN1 = [chr(c) for c in range(0xA1, 0x100)]
@@ -48,6 +51,25 @@ def bake(name, file, px, chars):
                     lo = (row[x + 1] + 8) * 15 // 255 if row[x + 1] < 247 else 15
                 bmp.append((min(hi, 15) << 4) | min(lo, 15))
         glyphs.append((ord(ch), off, w, h, g.bitmap_left, g.bitmap_top, g.advance.x))
+    if name == "fontWordmark":
+        # The mark before the name, as tall as the capitals and standing on their line.
+        import logo
+        face.load_char("H", freetype.FT_LOAD_RENDER | freetype.FT_LOAD_TARGET_LIGHT)
+        h = face.glyph.bitmap_top
+        box = logo.mark_box(small=True)
+        w = round(h * box[0] / box[1])
+        alpha = logo._png(logo.mark_svg("#FFFFFF", small=True), w, h).convert("RGBA").getchannel("A")
+        alpha = alpha.point(lambda a: min(255, round(a * 1.45)))    # its lines are under two pixels wide here: keep them from going grey
+        off = len(bmp)
+        for y in range(h):
+            row = [alpha.getpixel((x, y)) for x in range(w)]
+            for x in range(0, w, 2):
+                hi = (row[x] + 8) * 15 // 255 if row[x] < 247 else 15
+                lo = 0
+                if x + 1 < w:
+                    lo = (row[x + 1] + 8) * 15 // 255 if row[x + 1] < 247 else 15
+                bmp.append((min(hi, 15) << 4) | min(lo, 15))
+        glyphs.append((MARK, off, w, h, 0, h, (w + round(px * 0.42)) * 64))      # the space to the name is part of it
     asc = face.size.ascender >> 6
     desc = -(face.size.descender >> 6)
     return glyphs, bytes(bmp), asc, desc
