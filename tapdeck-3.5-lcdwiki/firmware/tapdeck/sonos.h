@@ -40,6 +40,11 @@ bool queue(const std::string& ip, int from, int count, std::vector<Track>& out);
 
 bool command(const std::string& ip, const char* action);     // Play, Pause, Next, Previous
 
+// Turns the volume of the whole group up or down by `change` (it runs from 0 to 100) and gives what
+// it is then. `first`: the start of a new turn of the knob. The speaker then notes how loud each
+// room is, and keeps those proportions while it goes on. False when it did not do it.
+bool turnVolume(const std::string& ip, int change, bool first, int& volume);
+
 // Replaces the room's queue with the linked album (or playlist, track) and starts it.
 // `preferred` is the account number that worked last time for this service, 0 if none;
 // on success it holds the one that worked.

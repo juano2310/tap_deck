@@ -32,6 +32,8 @@ The top of a resting card is level with the top of the screen image. The screen 
 because the USB plug needs the room under the board, so on this plate the card ledge and the reader
 sit 4.7 mm higher than on the 2.8" plate. The ledge itself is the same part.
 
+For a volume knob on the side, print the other body: see [Volume knob](../tapdeck-2.8/README.md#volume-knob-optional).
+
 ## Differences when building it
 
 Screws, feet, reader, cards and assembly are as in the [2.8" README](../tapdeck-2.8/README.md), except:

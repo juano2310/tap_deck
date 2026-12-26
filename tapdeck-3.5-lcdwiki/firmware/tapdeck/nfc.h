@@ -13,4 +13,9 @@ enum Result { OK = 0, EMPTY, NOT_SUPPORTED, TOO_SMALL, FAILED };
 Result readLink(std::string& link);
 Result writeLink(const std::string& link, int& usedBytes, int& capacityBytes);
 
+// The volume knob hangs on the reader's wires (knob.cpp). One message each, whole; false when the
+// device did not take or give all of it.
+bool busWrite(uint8_t address, const uint8_t* data, uint8_t n);
+bool busRead(uint8_t address, uint8_t* data, uint8_t n);
+
 }  // namespace nfc

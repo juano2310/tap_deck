@@ -38,6 +38,12 @@ JOBS = [
          parts=[("face_plate.stl", "Face plate", 1), ("card_rail.stl", "Card ledge", 1)],
          # 7 + 8 solid layers of 0.2 mm make the 3 mm plate solid right through
          changes=dict(STRONG, bottom_shell_layers="7", top_shell_layers="8")),
+    dict(file="tapdeck-body-volume-knob.3mf", plate="Body with volume knob", process="0.16mm Standard @BBL H2D",
+         parts=[("body_volume_knob.stl", "Body with volume knob", 1)],
+         changes=dict(STRONG, seam_position="back")),
+    dict(file="tapdeck-volume-knobs.3mf", plate="Knobs for a 15 and a 20 mm shaft", process="0.16mm Standard @BBL H2D",
+         parts=[("volume_knob_15.stl", "Knob, 15 mm shaft", 1), ("volume_knob_20.stl", "Knob, 20 mm shaft", 1)],
+         changes=dict(STRONG)),
     dict(file="tapdeck-usb-socket-test.3mf", plate="USB socket test piece", process="0.16mm Standard @BBL H2D",
          parts=[("usb_socket_test.stl", "USB socket test piece", 1)],
          changes=dict(STRONG, seam_position="back")),      # same as the body, so the fit is the same
@@ -234,8 +240,9 @@ if __name__ == "__main__":
     defaults = builtin_defaults(work)
     presets = Presets(PROFILES, defaults)
     bad = 0
-    report = {}
-    for job in JOBS:
+    done = os.path.join(OUT, "check.json")
+    report = json.load(open(done)) if len(sys.argv) > 1 and os.path.exists(done) else {}
+    for job in [j for j in JOBS if len(sys.argv) < 2 or j["file"] in sys.argv[1:]]:      # name files to build only those
         path, full = build(job, presets, work)
         info = check(job, path, full, work, defaults)
         g = info.get("gcode", {})

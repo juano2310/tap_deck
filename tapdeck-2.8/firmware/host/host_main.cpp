@@ -243,7 +243,7 @@ int main(int argc, char** argv) {
   }
   // One screen, for the pictures on the web site (tools/site_images.py):
   //   screen <out.ppm> idle
-  //   screen <out.ppm> playing|paused <cover.jpg> <title> <artist> <album> <position s> <duration s>
+  //   screen <out.ppm> playing|paused|volume <cover.jpg> <title> <artist> <album> <position s> <duration s>
   if (cmd == "screen" && argc > 3) {
     ui::Model m;
     m.status = ui::ST_OK; m.statusText = "Ready"; m.room = "Living Room"; m.address = "tapdeck.local  192.168.1.57";
@@ -252,6 +252,7 @@ int main(int argc, char** argv) {
     if (argc < 10) return 2;
     m.screen = ui::PLAYING; m.transport = what == "paused" ? ui::PAUSED : ui::RUNNING;
     m.title = argv[5]; m.artist = argv[6]; m.album = argv[7]; m.position = atoi(argv[8]); m.duration = atoi(argv[9]);
+    if (what == "volume") { m.volumeShown = true; m.volume = 34; }
     shot(m, argv[2], argv[4]);
     return 0;
   }
