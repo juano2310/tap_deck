@@ -13,12 +13,24 @@ namespace nfc {
 namespace {
 
 TwoWire& bus = Wire1;
+bool started = false;
+
+// The reader and the volume knob share this bus and are used by different tasks. Held while a
+// request is sent and its answer is read out of Wire1's buffer.
+SemaphoreHandle_t busMutex = xSemaphoreCreateMutex();
+struct Lock {
+  Lock() { xSemaphoreTake(busMutex, portMAX_DELAY); }
+  ~Lock() { xSemaphoreGive(busMutex); }
+};
 uint8_t sak = 0xFF;
 
 bool ready(uint16_t timeoutMs) {
   uint32_t start = millis();
   while (millis() - start < timeoutMs) {
-    if (bus.requestFrom((uint8_t)NFC_ADDR, (uint8_t)1) == 1 && (bus.read() & 1)) return true;
+    {
+      Lock lock;
+      if (bus.requestFrom((uint8_t)NFC_ADDR, (uint8_t)1) == 1 && (bus.read() & 1)) return true;
+    }
     delay(4);
   }
   return false;
@@ -34,22 +46,31 @@ int exchange(const uint8_t* cmd, uint8_t n, uint8_t* reply, uint8_t cap, uint16_
   for (uint8_t k = 0; k < n; k++) { frame[i++] = cmd[k]; sum += cmd[k]; }
   frame[i++] = (uint8_t)(~sum + 1);
   frame[i++] = 0x00;
-  bus.beginTransmission((uint8_t)NFC_ADDR);
-  bus.write(frame, i);
-  if (bus.endTransmission() != 0) return -1;
+  {
+    Lock lock;
+    bus.beginTransmission((uint8_t)NFC_ADDR);
+    bus.write(frame, i);
+    if (bus.endTransmission() != 0) return -1;
+  }
 
   if (!ready(60)) return -1;                                   // ACK frame
   uint8_t ack[7];
-  if (bus.requestFrom((uint8_t)NFC_ADDR, (uint8_t)7) != 7) return -1;
-  for (auto& b : ack) b = bus.read();
+  {
+    Lock lock;
+    if (bus.requestFrom((uint8_t)NFC_ADDR, (uint8_t)7) != 7) return -1;
+    for (auto& b : ack) b = bus.read();
+  }
   if (!(ack[1] == 0x00 && ack[2] == 0x00 && ack[3] == 0xFF && ack[4] == 0x00 && ack[5] == 0xFF)) return -1;
 
   if (!ready(timeoutMs)) return -1;
   uint8_t want = cap + 9;                                      // status, 00 00 FF, len, lcs, D5, cmd+1, data, dcs, 00
   if (want > 60) want = 60;
-  uint8_t got = bus.requestFrom((uint8_t)NFC_ADDR, want);
-  uint8_t raw[60];
-  for (uint8_t k = 0; k < got; k++) raw[k] = bus.read();
+  uint8_t got, raw[60];
+  {
+    Lock lock;
+    got = bus.requestFrom((uint8_t)NFC_ADDR, want);
+    for (uint8_t k = 0; k < got; k++) raw[k] = bus.read();
+  }
   if (got < 9 || raw[1] != 0x00 || raw[2] != 0x00 || raw[3] != 0xFF) return -1;
   uint8_t l = raw[4];
   if ((uint8_t)(l + raw[5]) != 0 || l < 2 || raw[6] != 0xD5 || raw[7] != (uint8_t)(cmd[0] + 1)) return -1;
@@ -88,8 +109,11 @@ bool writePage(uint8_t page, const uint8_t* d) {
 }  // namespace
 
 bool begin() {
-  bus.begin(PIN_NFC_SDA, PIN_NFC_SCL, 100000);
-  bus.setTimeOut(60);
+  {
+    Lock lock;
+    if (!started) started = bus.begin(PIN_NFC_SDA, PIN_NFC_SCL, 100000);
+    bus.setTimeOut(60);
+  }
   delay(20);
   uint8_t reply[8];
   for (int attempt = 0; attempt < 4; attempt++) {
@@ -162,6 +186,22 @@ Result writeLink(const std::string& link, int& used, int& capacity) {
   uint8_t uid[10], uidLen = 0;
   if (!present(uid, uidLen)) return FAILED;
   return (readLink(check) == OK && check == link) ? OK : FAILED;
+}
+
+bool busWrite(uint8_t address, const uint8_t* data, uint8_t n) {
+  Lock lock;
+  if (!started) return false;
+  bus.beginTransmission(address);
+  bus.write(data, n);
+  return bus.endTransmission() == 0;
+}
+
+bool busRead(uint8_t address, uint8_t* data, uint8_t n) {
+  Lock lock;
+  if (!started) return false;
+  if (bus.requestFrom(address, n) != n) return false;
+  for (uint8_t i = 0; i < n; i++) data[i] = bus.read();
+  return true;
 }
 
 }  // namespace nfc

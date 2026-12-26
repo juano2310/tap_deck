@@ -224,14 +224,28 @@ void drawPlaying(const Model& m, bool full) {
       s.push();
     }
   }
+  // While the knob is turned the line and the text under the cover tell the volume.
+  const int vol = m.volumeShown ? 1000 + m.volume : -1;
+  const bool swapped = drawn.n3 != vol;
   int bar = (m.duration > 0) ? (int)((long)W * m.position / m.duration) : 0;
+  if (m.volumeShown) bar = m.volume > 0 ? W * m.volume / 100 : 0;
   if (bar > W) bar = W;
   if (full || drawn.n1 != bar) {
     Strip s(0, 208, W, 3, LINE);
     s.fill(0, 208, bar, 3, TEXT);
     s.push();
   }
-  if (full || drawn.a != m.title || drawn.b != m.artist || drawn.c != m.album) {
+  if (m.volumeShown) {
+    if (full || swapped) {
+      Strip s(0, 211, W, KEYS_Y - 1 - 211, BG);
+      s.text(fontLabel, M, 257, "VOLUME", MUTED, 0, 1);
+      if (m.volume >= 0) {
+        std::string v = std::to_string(m.volume);
+        s.text(fontDisplay, W - M - textWidth(fontDisplay, v.c_str(), -1), 257, v.c_str(), TEXT, 0, -1);
+      }
+      s.push();
+    }
+  } else if (full || swapped || drawn.a != m.title || drawn.b != m.artist || drawn.c != m.album) {
     Strip s(0, 211, W, KEYS_Y - 1 - 211, BG);
     // three lines: title, artist, album. A long title takes two lines and the album gives way.
     const int maxW = W - 2 * M;
@@ -252,6 +266,7 @@ void drawPlaying(const Model& m, bool full) {
     const char* mid = m.transport == RUNNING ? "Pause" : m.transport == LOADING ? "Loading" : "Play";
     softKeys("\u2039", mid, "\u203A", pressed, m.transport == LOADING ? MUTED : TEXT);
   }
+  drawn.n3 = vol;
   drawn.a = m.title; drawn.b = m.artist; drawn.c = m.album; drawn.n1 = bar; drawn.n2 = (int)m.transport;
 }
 

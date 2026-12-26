@@ -244,6 +244,18 @@ bool command(const std::string& ip, const char* action) {
   return soap(ip, AVT_PATH, AVT, action, args) == 200;
 }
 
+bool turnVolume(const std::string& ip, int change, bool first, int& volume) {
+  const char* SERVICE = "GroupRenderingControl";
+  const char* PATH = "/MediaRenderer/GroupRenderingControl/Control";
+  if (first) soap(ip, PATH, SERVICE, "SnapshotGroupVolume", INSTANCE);
+  std::string reply, v;
+  std::string args = std::string(INSTANCE) + "<Adjustment>" + std::to_string(change) + "</Adjustment>";
+  if (soap(ip, PATH, SERVICE, "SetRelativeGroupVolume", args, &reply, 2000) != 200) return false;
+  if (!text::xmlTag(reply, "NewVolume", v)) return false;
+  volume = atoi(v.c_str());
+  return true;
+}
+
 PlayResult play(const Room& room, const sharelink::Item& item, int& preferred) {
   const std::string& ip = room.coordinatorIp;
   int status = soap(ip, AVT_PATH, AVT, "RemoveAllTracksFromQueue", INSTANCE);

@@ -25,6 +25,7 @@
 #include "covers.h"
 #include "gfx.h"
 #include "http.h"
+#include "knob.h"
 #include "nfc.h"
 #include "radio.h"
 #include "sharelink.h"
@@ -426,7 +427,7 @@ static bool coverWanted() {
       }
     } else if (coming.ahead) go = false;    // no memory to read it now
   }
-  if (go) { Guard g; go = state.commands.empty(); }
+  if (go) { Guard g; go = state.commands.empty() && !state.volumeTurn; }
   if (!go) coming.dropped = true;
   return go;
 }
@@ -580,6 +581,21 @@ static void tendCovers(const std::string& speaker) {
 
 static TaskHandle_t netHandle;
 
+// Passes on what the knob was turned since the last time, in one request however fast it was.
+static void sendVolume(const std::string& speaker) {
+  static uint32_t sentAt = 0;
+  int change;
+  { Guard g; change = state.volumeTurn; state.volumeTurn = 0; }
+  if (!change) return;
+  int volume = -1;
+  bool ok = sonos::turnVolume(speaker, change, !sentAt || millis() - sentAt > 3000, volume);
+  sentAt = millis() | 1;
+  LOG("[knob] %+d, volume %d\n", change, volume);
+  Guard g;
+  state.volume = ok ? constrain(volume + state.volumeTurn, 0, 100) : -1;     // it may have been turned on meanwhile
+  if (!ok) state.volumeUntil = 0;
+}
+
 static void netTask(void*) {
   uint32_t lastRooms = 0, lastPoll = 0, lastGroup = 0, quickUntil = 0;
   uint32_t roomsEvery = 5000;
@@ -627,6 +643,8 @@ static void netTask(void*) {
       else if (c.type == app::CMD_PLAY_LINK) playLink(c.arg);
       else if (c.type == app::CMD_TRANSPORT && hasRoom) sonos::command(room.coordinatorIp, c.arg.c_str());
     }
+
+    if (hasRoom) sendVolume(room.coordinatorIp);
 
     // The speaker says by itself what changes. As long as that works it is asked only now and then,
     // which leaves the radio free for covers. Where it does not, it is asked every second.
@@ -844,6 +862,8 @@ static void buildModel(ui::Model& m) {
   m.position = positionNow(now);
   m.duration = s.track.duration;
   m.transport = loading ? ui::LOADING : s.transport == 1 ? ui::RUNNING : s.transport == 2 ? ui::PAUSED : s.transport == 3 ? ui::LOADING : ui::STOPPED;
+  m.volumeShown = s.volumeUntil && (int32_t)(s.volumeUntil - now) > 0;
+  m.volume = s.volume;
   m.rooms.clear();
   m.roomSelected = -1;
   // This runs a hundred times a second: the list is copied only for the screen that shows it.
@@ -898,6 +918,26 @@ static void startAccessPoint() {
   WiFi.softAP(AP_NAME);
   Guard g;
   state.apMode = true;
+}
+
+// The knob on the side: turning it is the volume, pressing it is play or pause.
+static void readKnob(uint32_t now) {
+  const int PER_CLICK = 2;                    // of 100
+  int steps;
+  bool pressed;
+  bool ok = knob::poll(steps, pressed);
+  {
+    Guard g;
+    state.knobOk = ok;
+    if (steps && state.wifiUp && !state.roomUuid.empty()) {
+      bool shown = state.volumeUntil && (int32_t)(state.volumeUntil - now) > 0;
+      if (!shown) state.volume = -1;          // it may have been changed elsewhere: the speaker says what it is
+      state.volumeTurn = constrain(state.volumeTurn + steps * PER_CLICK, -40, 40);
+      if (state.volume >= 0) state.volume = constrain(state.volume + steps * PER_CLICK, 0, 100);
+      state.volumeUntil = (now + 2000) | 1;
+    }
+  }
+  if (pressed) handle({ui::A_TOGGLE, 0});
 }
 
 void setup() {
@@ -1000,6 +1040,7 @@ void loop() {
   buildModel(m);
   if (down && m.screen == ui::MESSAGE) { Guard g; state.messageUntil = 0; }   // a tap dismisses a message
   handle(ui::touch(m, down, x, y));
+  if (!updater::active()) readKnob(now);
 
   app::uiScreen.store(m.screen);
   ui::render(m, now);

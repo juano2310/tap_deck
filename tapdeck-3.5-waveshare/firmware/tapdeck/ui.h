@@ -30,6 +30,8 @@ struct Model {
   std::string title, artist, album;
   Transport transport = STOPPED;
   int position = 0, duration = 0;   // seconds
+  bool volumeShown = false;         // the knob is being turned: the volume stands where the title was
+  int volume = -1;                  // 0 to 100, -1 while the speaker has not said it yet
   // room list
   std::vector<std::string> rooms;
   int roomSelected = -1;

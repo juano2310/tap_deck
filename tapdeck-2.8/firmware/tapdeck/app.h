@@ -30,6 +30,11 @@ struct State {
   int coverHttp = 0, coverDecode = 0, coverMs = 0;   // HTTP status, the decoder's code (0 = drawn), time taken
   int transport = 0;               // 0 stopped, 1 playing, 2 paused, 3 changing
   uint32_t loadingUntil = 0;
+  // the volume knob
+  bool knobOk = false;
+  int volume = -1;                 // of the room's group, 0 to 100; -1 when not known
+  int volumeTurn = 0;              // turned but not sent to the speaker yet
+  uint32_t volumeUntil = 0;        // the screen shows the volume until then
   // card on the pad
   bool cardPresent = false;
   std::string cardUid, cardLink;

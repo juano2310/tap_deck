@@ -175,4 +175,18 @@ Result writeLink(const std::string& link, int& used, int& capacity) {
   return (readLink(check) == OK && check == link) ? OK : FAILED;
 }
 
+bool busWrite(uint8_t address, const uint8_t* data, uint8_t n) {
+  board::I2cLock lock;
+  bus.beginTransmission(address);
+  bus.write(data, n);
+  return bus.endTransmission() == 0;
+}
+
+bool busRead(uint8_t address, uint8_t* data, uint8_t n) {
+  board::I2cLock lock;
+  if (bus.requestFrom(address, n) != n) return false;
+  for (uint8_t i = 0; i < n; i++) data[i] = bus.read();
+  return true;
+}
+
 }  // namespace nfc

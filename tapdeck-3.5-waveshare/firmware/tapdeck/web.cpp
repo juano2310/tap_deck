@@ -95,7 +95,7 @@ void handleStatus() {
   o += "\"name\":\"" DEVICE_NAME "\",\"version\":\"" FW_VERSION "\",\"board\":\"" BOARD_ID "\",\"host\":\"" HOSTNAME ".local\",";
   o += "\"ip\":" + js(s.ip) + ",";
   o += "\"wifi\":{\"ap\":" + String(s.apMode ? "true" : "false") + ",\"ssid\":" + js(s.ssid) + ",\"rssi\":" + String(WiFi.RSSI()) + "},";
-  o += "\"reader\":" + String(s.nfcOk ? "true" : "false") + ",\"speakers\":" + String(s.sonosSeen ? "true" : "false") + ",";
+  o += "\"reader\":" + String(s.nfcOk ? "true" : "false") + ",\"knob\":" + String(s.knobOk ? "true" : "false") + ",\"speakers\":" + String(s.sonosSeen ? "true" : "false") + ",";
   o += "\"room\":{\"uuid\":" + js(s.roomUuid) + ",\"name\":" + js(s.roomName) + "},";
   static const char* const names[] = {"stopped", "playing", "paused", "loading"};
   o += "\"state\":\"" + String(names[s.transport & 3]) + "\",";
