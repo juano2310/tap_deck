@@ -27,8 +27,9 @@ img, picture { display: block; max-width: 100%; }
 /* Site nav: stays in reach, so Connect is always at the upper right */
 .fox-sitenav { position: sticky; top: 0; z-index: 10; background: var(--fox-bg); }
 .fox-sitenav .fox-action { padding: 18px 0; }
-/* The mark before the name, at the size Fox One gives a wordmark's picture. It is drawn in the text colour. */
-.fox-wordmark .mark { display: block; flex: none; width: 28px; height: 28px; }
+/* The mark before the name: as tall as the capitals, and drawn in the text colour */
+.fox-wordmark { gap: 0.55em; }
+.fox-wordmark .mark { display: block; flex: none; height: 0.73em; width: auto; aspect-ratio: 25.4 / 19.544; }
 @media (max-width: 719px) { .fox-sitenav > nav { display: none; } }
 
 /* Hero. The picture is the device with nothing on it; the album is laid over it and changes, like a muted video.
@@ -218,16 +219,61 @@ img, picture { display: block; max-width: 100%; }
 .fox-footer__legal { white-space: normal; line-height: 1.7; max-width: 96ch; }
 .footer__lead { display: flex; flex-direction: column; gap: var(--fox-space-3); align-items: flex-start; }
 .footer__lead p { color: var(--fox-muted); max-width: 32ch; }
+.fox .footer__lead a { color: var(--fox-text); text-underline-offset: 3px; }
 
 /* Small pages: install and not found */
 .page { padding: 72px var(--fox-space-5) 0; max-width: calc(var(--fox-measure) + 2 * var(--fox-space-5)); display: flex; flex-direction: column; gap: var(--fox-space-5); }
 .page p { color: var(--fox-muted); font-size: 17px; }
 .page + * { margin-top: var(--fox-space-7); border-top: var(--fox-hairline) solid var(--fox-line); }
-.install__row { display: flex; align-items: center; justify-content: space-between; gap: var(--fox-space-5); padding: var(--fox-space-4) var(--fox-space-5); border-bottom: var(--fox-hairline) solid var(--fox-line); }
-.install__row .fox-index-row__main { flex: 1 1 auto; }
-.install__no { color: var(--fox-alert); }
-esp-web-install-button:not(:defined) { visibility: hidden; }
-esp-web-install-button:not(:defined) .install__no { display: none; }
+/* The USB installer: board and mode as rows with a square mark, one status block, a hairline that fills */
+.choices { margin: 0; padding: 0; border: 0; min-width: 0; }
+.page + .installer { margin-top: 56px; border-top: 0; }
+.installer > * + * { margin-top: 56px; }
+.choices legend { float: left; width: 100%; box-sizing: border-box; }
+.choices legend + * { clear: both; }
+.choice { gap: var(--fox-space-4); }
+.choice input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.choice__mark { flex: 0 0 auto; width: 14px; height: 14px; border: var(--fox-hairline) solid var(--fox-muted); }
+.choice input:checked + .choice__mark { border-color: var(--fox-text); background: var(--fox-text); box-shadow: inset 0 0 0 3px var(--fox-bg); }
+.choice:has(input:focus-visible) { outline: var(--fox-hairline) solid var(--fox-text); outline-offset: -1px; }
+.choice:has(input:disabled) { cursor: default; background: transparent; color: var(--fox-faint); }
+.choice:has(input:disabled) .choice__mark { border-color: var(--fox-faint); }
+.choice:has(input:disabled:checked) .choice__mark { background: var(--fox-faint); }
+.flash__body { display: flex; flex-direction: column; gap: var(--fox-space-5); padding: var(--fox-space-6) var(--fox-space-5) var(--fox-space-5); }
+.flash__text { display: flex; flex-direction: column; gap: var(--fox-space-3); max-width: var(--fox-measure); min-height: 96px; }
+.flash__text p { color: var(--fox-muted); font-size: 17px; }
+.flash__text p span { display: block; }
+.fox ol.flash__steps { margin: var(--fox-space-3) 0 0; padding: 0 0 0 1.3em; list-style: decimal; color: var(--fox-text); }
+.flash__steps li + li { margin-top: var(--fox-space-1); }
+.flash__meter { display: flex; align-items: center; gap: var(--fox-space-4); min-height: 15px; }
+.flash__bar { flex: 1 1 auto; --p: 0%; }
+.flash__bar::after { width: var(--p); animation: none; transform: none; transition: width 240ms linear; }
+[data-state="busy"] .flash__bar::after { width: 40%; animation: fox-progress 1.6s linear infinite; transition: none; }
+[data-state="done"] .flash__bar::after { background: var(--fox-ok); }
+[data-state="error"] .flash__bar::after { background: var(--fox-alert); }
+[data-state="error"] .fox-title { color: var(--fox-alert); }
+.flash__pct { flex: none; min-width: 5ch; white-space: nowrap; text-align: right; color: var(--fox-text); font-variant-numeric: tabular-nums; }
+.flash__pct:empty { display: none; }
+.flash__actions, .flash__more { display: flex; flex-wrap: wrap; gap: var(--fox-space-3); }
+.flash__more:empty { display: none; }
+.flash__actions:has(> #flash-start[hidden]):has(> .flash__more:empty) { display: none; }
+.flash__actions .fox-button { min-width: 165px; }
+[data-state="unsupported"] .flash__meter, [data-state="unsupported"] .flash__actions,
+[data-state="none"] .flash__meter, [data-state="none"] .flash__actions { display: none; }
+.flash__log { border-top: var(--fox-hairline) solid var(--fox-line); }
+.flash__log summary { display: flex; align-items: center; height: var(--fox-control-height); padding: 0 var(--fox-space-5); cursor: pointer; list-style: none; }
+.flash__log summary::-webkit-details-marker { display: none; }
+.flash__log summary::after { content: "+"; margin-left: var(--fox-space-2); color: var(--fox-muted); }
+.flash__log[open] summary::after { content: "\2212"; }
+.flash__log pre { margin: 0; padding: var(--fox-space-4) var(--fox-space-5); max-height: 320px; overflow: auto; border-top: var(--fox-hairline) solid var(--fox-line); color: var(--fox-muted); font: var(--text-fox-mono); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.flash__log pre:focus-visible { outline-offset: -1px; }
+.flash__log > button { height: var(--fox-control-height); padding: 0 var(--fox-space-5); }
+.installer ~ noscript .fox-alert-strip { margin-top: var(--fox-space-6); }
+@media (prefers-reduced-motion: reduce) {
+  .flash__bar::after { transition: none; }
+  [data-state="busy"] .flash__bar::after { animation: none; transform: translateX(75%); }
+}
+@media (max-width: 479px) { .flash__actions, .flash__more { flex-direction: column; align-items: stretch; flex: 1 1 100%; } }
 .steps { counter-reset: step; }
 .steps li { counter-increment: step; display: flex; gap: var(--fox-space-5); padding: var(--fox-space-4) var(--fox-space-5); border-bottom: var(--fox-hairline) solid var(--fox-line); }
 .steps li::before { content: counter(step, decimal-leading-zero); flex: 0 0 20px; font-family: var(--font-mono); font-size: 11px; line-height: 22px; font-weight: 500; letter-spacing: 1.6px; color: var(--fox-muted); }

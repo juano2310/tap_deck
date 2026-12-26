@@ -1,7 +1,7 @@
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/logo/tapdeck_mark_small.svg">
-    <img src="assets/logo/tapdeck_mark_small_ink.svg" height="28" align="absmiddle" alt="">
+    <img src="assets/logo/tapdeck_mark_small_ink.svg" height="23" align="absmiddle" alt="">
   </picture>
   Tap Deck
 </h1>
@@ -44,8 +44,8 @@ the tap zone of each face plate.
 | `assets/logo/tapdeck_icon.svg` | The app icon: the sign in white at 62% of the width of a black tile |
 | `assets/logo/png/` | The same as PNG. `tapdeck_mark.png` is 200 px wide, with `2.0x` and `3.0x` copies |
 
-- The mark stands on no tile. On the web site and in the title of this page it stands before the name;
-  in the app and on the case it stands alone.
+- The mark stands on no tile. On the web site, on the device's screen, on the face plate and in the title of
+  this page it stands before the name, as tall as the capitals; in the app it stands alone.
 - Two inks only: #F2F1EC on dark, #0A0A09 on light. No other colours, tilt or outline.
 - Keep a quarter of its width free around it, and do not show it under 20 px wide.
 - On the case it is printed in the tap zone, with a lighter line.
@@ -100,7 +100,8 @@ does not build, the site still goes out and `/app/` says so.
     site/site.css                 those parts joined:        python3 tools/site_css.py
     site/img, site/fonts          pictures and web fonts:    python3 tools/site_images.py <step ...>
     site/shots.json               where the screen and the card lie in each picture (written by site_images.py)
-    site/install/                 the USB installer page
+    site/install/                 the USB installer: esptool-js over Web Serial, in the page itself
+                                  (add ?simulate to its address to walk through it without a board)
     app/tool/web/index.html       the page the app loads in, with its loading screen
 
 To look at it on a PC: `python3 tools/build_site.py -o _site --site-url http://localhost:8000/` and
@@ -121,3 +122,7 @@ visitor's browser loads it from Apple. An album that cannot be looked up is show
 Two things differ from Fox One on purpose. The hero picture and the version tiles carry no scrim, because
 they are drawn on the page's own ground and no words lie on the device. And the three version tiles are one
 size, because the three versions are one body.
+
+---
+
+Tap Deck is a [Risso Design](https://rissodesign.com/) project.

@@ -6,7 +6,9 @@
 The result:
   /            the web site, from site/
   /app/        the app as a web page (the Flutter web build). Without one, a page that says it is missing
-  /install/    the USB installer, with the latest firmware cut into the parts ESP Web Tools wants
+  /install/    the USB installer: the page writes the latest firmware with esptool-js, which is fetched from
+               npm when the site is built (one pinned version, checked against its hash) and served from
+               the site itself
   /firmware/   the latest release. The apps and the devices look for updates here, so this address must not move
 
 The albums the page shows are listed in site/albums.json. For each, this looks the album up in Apple's
@@ -18,13 +20,17 @@ there. Where the lookup fails, the album keeps what albums.json says and is show
 The firmware has to be part of the site, because browsers cannot read GitHub's release downloads.
 """
 import argparse
+import base64
 import hashlib
 import html
+import io
 import json
 import pathlib
 import re
 import shutil
 import sys
+import tarfile
+import tempfile
 import urllib.request
 from urllib.parse import urlencode, urlparse
 
@@ -90,6 +96,71 @@ for name in ("albums.json", "shots.json"):                      # both are writt
     (out / name).unlink()
 
 
+# ---- firmware: the latest release for the apps and devices, and in parts for the USB installer
+BOARDS = {"2.8": ("2.8 inch", "NiceMCU-32S-DEV, ESP32"), "3.5-lcdwiki": ("3.5 inch, LCDwiki", "ES3C35P, ESP32-S3"),
+          "3.5-waveshare": ("3.5 inch, Waveshare", "ESP32-S3-Touch-LCD-3.5")}
+# The flashing library. One version, checked against the hash the npm registry gives for it.
+ESPTOOL_JS = {"version": "0.6.1",
+              "integrity": "sha512-WNgQTfaEIgHyEiT56pI5v7Tq6Pzjc2XaibLxAtWY4v3zE2Ofk5ImkJY5foEUr0JrdkfHWf6rNizAewN4/kSpHw=="}
+
+
+def vendor_esptool():
+    """Puts esptool-js's single-file bundle on the site and returns its path from the site's root."""
+    v = ESPTOOL_JS["version"]
+    algo, want = ESPTOOL_JS["integrity"].split("-", 1)
+    good = lambda data: base64.b64encode(hashlib.new(algo, data).digest()).decode() == want
+    kept = pathlib.Path(tempfile.gettempdir()) / "tapdeck-site" / f"esptool-js-{v}.tgz"
+    data = kept.read_bytes() if kept.is_file() else b""
+    if not good(data):
+        with urllib.request.urlopen(f"https://registry.npmjs.org/esptool-js/-/esptool-js-{v}.tgz", timeout=30) as r:
+            data = r.read()
+        if not good(data):
+            raise ValueError("the download does not match the pinned hash")
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_bytes(data)
+    folder = out / "vendor" / f"esptool-js-{v}"
+    folder.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as t:
+        for name, dest in (("package/bundle.js", "bundle.js"), ("package/LICENSE", "LICENSE")):
+            (folder / dest).write_bytes(t.extractfile(name).read())
+    return f"vendor/esptool-js-{v}/bundle.js"
+
+
+installer = {"available": False, "boards": []}
+release = pathlib.Path(args.release) if args.release else None
+if release is None or not (release / "manifest.json").exists():
+    print("::warning::No release yet: the site has no firmware.")
+else:
+    firmware, install = out / "firmware", out / "install"
+    firmware.mkdir(parents=True, exist_ok=True)
+    info = json.loads((release / "manifest.json").read_text())
+    for board, b in info["boards"].items():
+        for kind in ("app", "full"):
+            data = (release / b[kind]["file"]).read_bytes()
+            if len(data) != b[kind]["size"] or hashlib.sha256(data).hexdigest() != b[kind]["sha256"]:
+                sys.exit(f"{b[kind]['file']} does not match the manifest")
+            (firmware / b[kind]["file"]).write_bytes(data)
+        # The full image in parts, leaving out 0x9000 to 0xe000 where the settings are, so installing over
+        # an older version keeps them unless the user asks to erase everything first.
+        start = 0x1000 if b["chip"] == "ESP32" else 0
+        parts = []
+        for name, title, begin, end in (("boot", "Bootloader", start, 0x8000), ("partitions", "Partition table", 0x8000, 0x9000),
+                                        ("slot", "Start slot", 0xE000, 0x10000), ("app", "Firmware", 0x10000, len(data))):
+            file = f"tapdeck-{board}-{name}.part.bin"
+            piece = data[begin:end]
+            (install / file).write_bytes(piece)
+            parts.append({"path": file, "offset": begin, "size": len(piece), "sha256": hashlib.sha256(piece).hexdigest(), "title": title})
+        name, detail = BOARDS.get(board, (board, b["chip"]))
+        installer["boards"].append({"id": board, "name": name, "detail": detail, "chip": b["chip"], "flashEnd": len(data), "parts": parts})
+    shutil.copyfile(release / "manifest.json", firmware / "manifest.json")
+    installer.update(available=True, version=info["version"])
+    try:
+        installer["esptool"] = base + vendor_esptool()
+    except Exception as error:                                  # the page then says that it cannot install
+        installer["available"] = False
+        print("::warning::esptool-js could not be fetched (%s): the USB installer is switched off." % error)
+    print("firmware", info["version"], "added")
+
 # the mark that stands before the name, taken from the logo's own file so the two cannot drift apart
 logo = (root / "assets" / "logo" / "tapdeck_mark_small.svg").read_text()
 mark = ('<svg class="mark" viewBox="%s" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="%s"/></svg>'
@@ -98,7 +169,7 @@ mark = ('<svg class="mark" viewBox="%s" aria-hidden="true" focusable="false"><pa
 
 def fill(text):
     return (text.replace("%SITE_URL%", site_url).replace("%BASE%", base).replace("%REPO_URL%", repo_url).replace("%MARK%", mark)
-            .replace("%ALBUMS%", inline(albums)).replace("%SHOTS%", inline(shots)))
+            .replace("%ALBUMS%", inline(albums)).replace("%SHOTS%", inline(shots)).replace("%INSTALLER%", inline(installer)))
 
 
 # the stylesheet goes out without its comments and line breaks (the readable one stays in site/)
@@ -138,33 +209,3 @@ for page in out.rglob("*.html"):
     page.write_text(fill(text))
 print("releases listed:", len(rows))
 
-# ---- firmware
-release = pathlib.Path(args.release) if args.release else None
-if release is None or not (release / "manifest.json").exists():
-    print("::warning::No release yet: the site has no firmware.")
-    sys.exit(0)
-firmware, install = out / "firmware", out / "install"
-firmware.mkdir(parents=True, exist_ok=True)
-info = json.loads((release / "manifest.json").read_text())
-for board, b in info["boards"].items():
-    for kind in ("app", "full"):
-        data = (release / b[kind]["file"]).read_bytes()
-        if len(data) != b[kind]["size"] or hashlib.sha256(data).hexdigest() != b[kind]["sha256"]:
-            sys.exit(f"{b[kind]['file']} does not match the manifest")
-        (firmware / b[kind]["file"]).write_bytes(data)
-    # For ESP Web Tools: the full image in parts, leaving out 0x9000 to 0xe000 where the settings are,
-    # so installing over an older version keeps them unless the user asks to erase.
-    start = 0x1000 if b["chip"] == "ESP32" else 0
-    parts = []
-    for name, begin, end in (("boot", start, 0x8000), ("partitions", 0x8000, 0x9000), ("slot", 0xE000, 0x10000), ("app", 0x10000, len(data))):
-        file = f"tapdeck-{board}-{name}.part.bin"
-        (install / file).write_bytes(data[begin:end])
-        parts.append({"path": file, "offset": begin})
-    (install / f"{board}.json").write_text(json.dumps({
-        "name": "Tap Deck",
-        "version": info["version"],
-        "new_install_prompt_erase": True,
-        "builds": [{"chipFamily": b["chip"], "parts": parts}],
-    }, indent=2))
-shutil.copyfile(release / "manifest.json", firmware / "manifest.json")
-print("firmware", info["version"], "added")

@@ -140,11 +140,11 @@ the front.
 
 ![The artwork with the plate's outline, window and ledge over it](docs/img/uv.png)
 
-What is on it: a label over the screen, the name under it, and the card zone drawn like the NFC
+What is on it: a label over the screen, the mark and the name under it, and the card zone drawn like the NFC
 area on the Fox One case. Corner marks frame the place a card rests, the reader's antenna is a
 faint ghost where it really sits behind the plate, the tap sign from the
 [logo](../README.md#logo) is in the middle of it, and three arrows run down to the ledge. A resting card covers everything but the corner
-marks and the label. The label capitals are 3.1 mm tall and the name's are 4.1 mm.
+marks and the label. The label capitals are 3.1 mm tall and the name's are 4.0 mm, with the mark as tall.
 
 | File | Use |
 |---|---|

@@ -158,7 +158,21 @@ def build():
         x = text(mono, num, LABEL_EM, x0, top - LABEL_RISE, LABEL_TRACK, "muted", "label " + num)
         x = text(mono, words, LABEL_EM, x + 0.6 * LABEL_EM, top - LABEL_RISE, LABEL_TRACK, "text", "label " + words)
         assert x <= limit + 0.01, "%s is %.1f mm too wide for its zone" % (words, x - limit)
-    x = text(bold, "TAP DECK", NAME_EM, C.AA_U0, H - C.AA_V0 + NAME_DROP, NAME_TRACK, "text", "name")
+    # the name, with the logo's mark before it: as tall as the capitals, standing on their line.
+    # Where mark and name together are wider than the screen above them, both are made a little smaller.
+    mark_w, mark_h = L.mark_box(small=True)
+    def lockup(em):
+        cap = 0.73 * em
+        _, x1 = text_path(bold, "TAP DECK", em, 0, 0, NAME_TRACK * em / NAME_EM)
+        return cap, cap * mark_w / mark_h, 0.42 * em, x1 - NAME_TRACK * em / NAME_EM
+    em = NAME_EM
+    while sum(lockup(em)[1:]) > C.AA_W:
+        em -= 0.02
+    cap, mw, gap, _ = lockup(em)
+    base = H - C.AA_V0 + NAME_DROP
+    pen = L.sign_size(mw, small=True)[1]
+    add(L.sign_path(C.AA_U0 + mw / 2, base - cap / 2, mw, small=True), "text", (C.AA_U0, base - cap, C.AA_U0 + mw, base), "mark before the name", line=pen, hollow=True)
+    x = text(bold, "TAP DECK", em, C.AA_U0 + mw + gap, base, NAME_TRACK * em / NAME_EM, "text", "name")
     assert x <= C.AA_U0 + C.AA_W + 0.01, "the name is too wide"
 
     # ---- the card zone, like the NFC area on the Fox One case

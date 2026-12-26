@@ -12,7 +12,8 @@
 <title>Install the firmware. Tap Deck</title>
 <meta name="description" content="Install the Tap Deck firmware on a new board from the browser, over USB.">
 <link rel="canonical" href="%SITE_URL%install/">
-<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<script type="application/json" id="installer">%INSTALLER%</script>
+<script type="module" src="install.js"></script>
 </head>
 <body class="fox">
 <header class="fox-sitenav">
@@ -32,34 +33,56 @@
   <div class="page">
     <h1 class="fox-display">Install over USB.</h1>
     <p>For a new board, or one with firmware older than 0.2.0. After this, updates go over Wi-Fi or Bluetooth from the app. <span id="version"></span></p>
-    <p class="install__no" id="none" hidden>No firmware has been published yet.</p>
-    <p class="install__no" id="blocked" hidden>The installer did not load. Check the connection and load the page again.</p>
   </div>
-  <div id="boards">
-    <div class="install__row"><span class="fox-index-row__main"><span class="fox-index-row__title">2.8 inch ESP32</span><span class="fox-index-row__detail">NiceMCU-32S-DEV</span></span>
-      <esp-web-install-button manifest="2.8.json"><button class="fox-button" slot="activate">Install</button><span slot="unsupported" class="install__no">Use Chrome or Edge on a computer.</span><span slot="not-allowed" class="install__no">Open this page over https.</span></esp-web-install-button></div>
-    <div class="install__row"><span class="fox-index-row__main"><span class="fox-index-row__title">3.5 inch LCDwiki</span><span class="fox-index-row__detail">ES3C35P</span></span>
-      <esp-web-install-button manifest="3.5-lcdwiki.json"><button class="fox-button" slot="activate">Install</button><span slot="unsupported" class="install__no">Use Chrome or Edge on a computer.</span><span slot="not-allowed" class="install__no">Open this page over https.</span></esp-web-install-button></div>
-    <div class="install__row"><span class="fox-index-row__main"><span class="fox-index-row__title">3.5 inch Waveshare</span><span class="fox-index-row__detail">ESP32-S3-Touch-LCD-3.5</span></span>
-      <esp-web-install-button manifest="3.5-waveshare.json"><button class="fox-button" slot="activate">Install</button><span slot="unsupported" class="install__no">Use Chrome or Edge on a computer.</span><span slot="not-allowed" class="install__no">Open this page over https.</span></esp-web-install-button></div>
-  </div>
+
+  <form class="installer" id="flasher" data-state="idle" novalidate>
+    <fieldset class="choices" id="boards" data-when-supported>
+      <legend class="fox-section-label">Board</legend>
+    </fieldset>
+
+    <fieldset class="choices" data-when-supported>
+      <legend class="fox-section-label">What is on the board now</legend>
+      <label class="fox-index-row choice"><input type="radio" name="mode" value="keep" checked><span class="choice__mark" aria-hidden="true"></span>
+        <span class="fox-index-row__main"><span class="fox-index-row__title">Keep the settings.</span><span class="fox-index-row__detail">Wi-Fi and room stay as they are</span></span></label>
+      <label class="fox-index-row choice"><input type="radio" name="mode" value="erase"><span class="choice__mark" aria-hidden="true"></span>
+        <span class="fox-index-row__main"><span class="fox-index-row__title">Erase everything first.</span><span class="fox-index-row__detail">For a board that ran something else, or to start over</span></span></label>
+    </fieldset>
+
+    <section class="flash" aria-labelledby="flash-label">
+      <span class="fox-section-label" id="flash-label">Install</span>
+      <div class="flash__body" id="flash-status">
+        <div class="flash__text">
+          <h2 class="fox-title" id="flash-title">Choose your board.</h2>
+          <p id="flash-detail">Plug the board into this computer with a data cable, then pick it in the list.</p>
+          <p class="visually-hidden" role="status" id="flash-say"></p>
+        </div>
+        <div class="flash__meter">
+          <div class="fox-progress flash__bar" id="flash-bar" role="progressbar" aria-labelledby="flash-title" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+          <span class="fox-label flash__pct" id="flash-pct"></span>
+        </div>
+        <div class="flash__actions">
+          <button class="fox-button fox-button--filled" type="button" id="flash-start" disabled data-when-supported>Install</button>
+          <span class="flash__more" id="flash-actions"></span>
+        </div>
+      </div>
+      <details class="flash__log" id="flash-log-box" hidden>
+        <summary class="fox-action">Log</summary>
+        <pre id="flash-log" tabindex="0"></pre>
+        <button class="fox-action" type="button" id="flash-log-copy">Copy the log</button>
+      </details>
+    </section>
+  </form>
+  <noscript><p class="fox-alert-strip">The installer needs JavaScript.</p></noscript>
+
   <div class="band">
-    <span class="fox-section-label">How</span>
+    <span class="fox-section-label">If it does not connect</span>
     <ol class="steps">
-      <li>Plug the board into this computer with a data cable.</li>
-      <li>Press Install next to your board and choose its port.</li>
-      <li>Leave "Erase device" off to keep the Wi-Fi and the room.</li>
-      <li>If it stops at connecting, hold the BOOT button and try again.</li>
+      <li>Use a cable that carries data, on a port of the computer itself, not a hub.</li>
+      <li>Close other programs that have the port open: a serial monitor, the Arduino IDE.</li>
+      <li>Hold the BOOT button on the board, press RESET, let go of BOOT, then press Install again.</li>
     </ol>
     <div class="actions"><a class="fox-button" href="%BASE%app/">Open the app</a><a class="fox-button" href="%BASE%">Back to the site</a></div>
   </div>
 </main>
-<script>
-fetch("../firmware/manifest.json", { cache: "no-store" }).then(r => { if (!r.ok) throw 0; return r.json(); })
-  .then(m => { document.getElementById("version").textContent = "The latest version is " + m.version + "."; })
-  .catch(() => { document.getElementById("none").hidden = false; document.getElementById("boards").hidden = true; });
-// the Install buttons come from a script on another site: say so if it has not arrived
-setTimeout(() => { if (!customElements.get("esp-web-install-button")) document.getElementById("blocked").hidden = false; }, 8000);
-</script>
 </body>
 </html>
