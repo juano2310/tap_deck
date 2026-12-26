@@ -44,8 +44,8 @@ the tap zone of each face plate.
 | `assets/logo/tapdeck_icon.svg` | The app icon: the sign in white at 62% of the width of a black tile |
 | `assets/logo/png/` | The same as PNG. `tapdeck_mark.png` is 200 px wide, with `2.0x` and `3.0x` copies |
 
-- The mark stands alone, on no tile. In the app, on the case and on the site it is not set beside the name;
-  the one place it is, is the title of this page.
+- The mark stands on no tile. On the web site and in the title of this page it stands before the name;
+  in the app and on the case it stands alone.
 - Two inks only: #F2F1EC on dark, #0A0A09 on light. No other colours, tilt or outline.
 - Keep a quarter of its width free around it, and do not show it under 20 px wide.
 - On the case it is printed in the tap zone, with a lighter line.
