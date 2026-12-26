@@ -27,6 +27,8 @@ img, picture { display: block; max-width: 100%; }
 /* Site nav: stays in reach, so Connect is always at the upper right */
 .fox-sitenav { position: sticky; top: 0; z-index: 10; background: var(--fox-bg); }
 .fox-sitenav .fox-action { padding: 18px 0; }
+/* The mark before the name, at the size Fox One gives a wordmark's picture. It is drawn in the text colour. */
+.fox-wordmark .mark { display: block; flex: none; width: 28px; height: 28px; }
 @media (max-width: 719px) { .fox-sitenav > nav { display: none; } }
 
 /* Hero. The picture is the device with nothing on it; the album is laid over it and changes, like a muted video.
