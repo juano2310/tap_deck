@@ -25,6 +25,10 @@ class FakeDeck implements DeckLink {
   List<int> sum = <int>[];
   int acked = 0;
   int mostWaiting = 0;
+  final List<bool> hurried = <bool>[];
+
+  @override
+  Future<void> hurry(bool on) async => hurried.add(on);
 
   void send(Map<String, Object?> json) => _events.add(Uint8List.fromList(utf8.encode(jsonEncode(json))));
 
@@ -99,7 +103,9 @@ void main() {
     final DeckBleStatus status = await deck.status();
     expect(status.board, '2.8');
     expect(status.online, isTrue);
+    final FakeDeck fake = deck.link as FakeDeck;
     final List<WifiNetwork> networks = await deck.networks();
+    expect(fake.hurried, isEmpty); // only an update asks for the quick connection
     expect(networks.map((WifiNetwork n) => n.name), <String>['home', 'caf\u00E9']);
     expect(networks.last.locked, isFalse);
   });
@@ -121,6 +127,7 @@ void main() {
       expect(fake.received.toBytes(), sent);
       expect(fake.mostWaiting, lessThanOrEqualTo(DeckBle.window));
       expect(fake.commands, <String>['X', 'U', 'E']);
+      expect(fake.hurried, <bool>[true, false]);
       expect(done, 1);
     }
   });

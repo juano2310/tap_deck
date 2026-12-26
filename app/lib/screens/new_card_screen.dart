@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../app_controller.dart';
 import '../model/album.dart';
 import '../services/album_lookup.dart';
+import '../widgets/fox_pane.dart';
 import '../widgets/fox_widgets.dart';
 import 'card_screen.dart';
 
@@ -51,9 +52,7 @@ class _NewCardScreenState extends State<NewCardScreen> {
       if (!mounted) {
         return;
       }
-      await Navigator.of(context).pushReplacement(
-        FoxFadeRoute<void>(CardScreen(controller: widget.controller, album: album, fresh: true)),
-      );
+      await Navigator.of(context).pushReplacement(CardScreen.route(widget.controller, album, fresh: true));
     } on LookupException catch (e) {
       if (mounted) {
         setState(() => _error = e.message);
@@ -72,13 +71,7 @@ class _NewCardScreenState extends State<NewCardScreen> {
   Widget build(BuildContext context) {
     final String? error = _error;
     return FoxPage(
-      top: FoxTopBar(
-        left: Align(
-          alignment: Alignment.centerLeft,
-          child: FoxTextAction(label: 'Back', onTap: () => Navigator.of(context).pop()),
-        ),
-        busy: _busy,
-      ),
+      top: FoxTopBar(left: const FoxBack(), busy: _busy),
       body: ListView(
         children: <Widget>[
           const Headline('New card.'),

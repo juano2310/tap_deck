@@ -104,7 +104,7 @@ void begin() {
   lcdOk = beginLcd();
   gfx::fillRect(0, 0, gfx::W, gfx::H, gfx::BG);
   ledcAttach(PIN_LCD_BL, 400, 8);
-  backlight(BACKLIGHT_FULL);
+  backlight(BACKLIGHT_PERCENT);
   Serial.printf("[lcd] %s\n", lcdOk ? "ready" : "not working");
 
   pinMode(PIN_TOUCH_INT, INPUT);

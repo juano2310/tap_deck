@@ -36,6 +36,4 @@
 #define PIN_LED_G 16
 #define PIN_LED_B 17
 
-#define BACKLIGHT_FULL 100
-#define BACKLIGHT_DIM 18
-#define DIM_AFTER_MS (3UL * 60UL * 1000UL)   // idle screen dims after this long
+#define BACKLIGHT_PERCENT 80        // steady; the screen never dims

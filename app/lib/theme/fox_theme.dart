@@ -84,6 +84,13 @@ class FoxText {
 class FoxSpace {
   static const double page = 24;
   static const double rowV = 18;
+
+  /// The widest a column of text and rows gets (fox-measure).
+  static const double measure = 720;
+
+  /// From this width and height on, the card list stands beside the screen that is open.
+  static const double wide = 720;
+  static const double wideHeight = 480;
 }
 
 ThemeData buildFoxTheme() {

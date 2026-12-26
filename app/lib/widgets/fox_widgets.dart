@@ -12,6 +12,16 @@ class Hairline extends StatelessWidget {
   }
 }
 
+/// One-pixel vertical rule, between columns.
+class VerticalHairline extends StatelessWidget {
+  const VerticalHairline({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(width: 1, color: FoxColors.line);
+  }
+}
+
 /// Small uppercase monospace label.
 class FoxLabel extends StatelessWidget {
   const FoxLabel(this.text, {super.key, this.color = FoxColors.muted});
@@ -106,7 +116,7 @@ class FoxTopBar extends StatelessWidget {
 /// Opens [page] over the current screen with the 160 ms cross-fade that
 /// every screen change uses.
 class FoxFadeRoute<T> extends PageRouteBuilder<T> {
-  FoxFadeRoute(Widget page)
+  FoxFadeRoute(Widget page, {super.settings})
       : super(
           transitionDuration: const Duration(milliseconds: 160),
           reverseTransitionDuration: const Duration(milliseconds: 160),
@@ -149,12 +159,31 @@ class FoxWordmark extends StatelessWidget {
 }
 
 /// Page frame: top bar, scrolling body, optional fixed footer.
+///
+/// The bar and the rules run the full width. The body and the footer keep to [measure],
+/// the reading column, on the left.
 class FoxPage extends StatelessWidget {
-  const FoxPage({super.key, required this.top, required this.body, this.footer});
+  const FoxPage({
+    super.key,
+    required this.top,
+    required this.body,
+    this.footer,
+    this.measure = FoxSpace.measure,
+  });
 
   final Widget top;
   final Widget body;
   final Widget? footer;
+
+  /// The widest the body gets. A body that lays out its own columns passes infinity.
+  final double measure;
+
+  Widget _column(Widget child) {
+    return Align(
+      alignment: Alignment.topLeft,
+      child: ConstrainedBox(constraints: BoxConstraints(maxWidth: measure), child: child),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -162,21 +191,14 @@ class FoxPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: FoxColors.bg,
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: ConstrainedBox(
-            // The reading column on a wide screen (fox-measure).
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                top,
-                Expanded(child: body),
-                if (bottom != null) const Hairline(),
-                if (bottom != null) bottom,
-              ],
-            ),
-          ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            top,
+            Expanded(child: _column(body)),
+            if (bottom != null) const Hairline(),
+            if (bottom != null) _column(bottom),
+          ],
         ),
       ),
     );
@@ -191,6 +213,7 @@ class IndexRow extends StatelessWidget {
     required this.title,
     this.detail,
     this.trailing = '→',
+    this.selected = false,
     this.onTap,
   });
 
@@ -198,14 +221,19 @@ class IndexRow extends StatelessWidget {
   final String title;
   final String? detail;
   final String trailing;
+
+  /// The row whose screen is open beside the list.
+  final bool selected;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final String? sub = detail;
+    final Color mark = onTap == null ? FoxColors.faint : (selected ? FoxColors.text : FoxColors.muted);
     return InkWell(
       onTap: onTap,
-      child: Padding(
+      child: Container(
+        color: selected ? FoxColors.surface : null,
         padding: const EdgeInsets.symmetric(horizontal: FoxSpace.page, vertical: FoxSpace.rowV),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -222,7 +250,7 @@ class IndexRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            Text(trailing, style: FoxText.row.copyWith(color: onTap == null ? FoxColors.faint : FoxColors.muted)),
+            Text(trailing, style: FoxText.row.copyWith(color: mark)),
           ],
         ),
       ),

@@ -17,11 +17,12 @@ struct Track {
 // Finds any speaker. Returns its IP in `ip`.
 bool discover(std::string& ip);
 // Rooms as the Sonos app shows them, each with the speaker that controls its group.
+// False when the speaker did not give the whole list.
 bool rooms(const std::string& ip, std::vector<Room>& out);
 
-// 0 stopped, 1 playing, 2 paused, 3 changing; -1 when the speaker did not answer.
-int transport(const std::string& ip);
-bool nowPlaying(const std::string& ip, Track& t);
+// What the room does and what it plays, asked over one connection.
+// Returns 0 stopped, 1 playing, 2 paused, 3 changing; -1 when the speaker did not answer.
+int status(const std::string& ip, Track& t);
 bool command(const std::string& ip, const char* action);     // Play, Pause, Next, Previous
 
 // Replaces the room's queue with the linked album (or playlist, track) and starts it.

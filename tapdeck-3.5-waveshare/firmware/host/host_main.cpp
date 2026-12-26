@@ -132,6 +132,20 @@ int main(int argc, char** argv) {
     printf("rc=%d\n", rc);
     return rc == 0 ? 0 : 1;
   }
+  // One screen, for the pictures on the web site (tools/site_images.py):
+  //   screen <out.ppm> idle
+  //   screen <out.ppm> playing|paused <cover.jpg> <title> <artist> <album> <position s> <duration s>
+  if (cmd == "screen" && argc > 3) {
+    ui::Model m;
+    m.status = ui::ST_OK; m.statusText = "Ready"; m.room = "Living Room"; m.address = "tapdeck.local  192.168.1.57";
+    std::string what = argv[3];
+    if (what == "idle") { m.screen = ui::IDLE; shot(m, argv[2]); return 0; }
+    if (argc < 10) return 2;
+    m.screen = ui::PLAYING; m.transport = what == "paused" ? ui::PAUSED : ui::RUNNING;
+    m.title = argv[5]; m.artist = argv[6]; m.album = argv[7]; m.position = atoi(argv[8]); m.duration = atoi(argv[9]);
+    shot(m, argv[2], argv[4]);
+    return 0;
+  }
   if (cmd == "ui" && argc > 2) {
     std::string out = argv[2];
     const char* jpg = argc > 3 ? argv[3] : nullptr;

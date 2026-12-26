@@ -25,7 +25,11 @@
 #include "ui.h"
 #include "updater.h"
 
-SET_LOOP_TASK_STACK_SIZE(16 * 1024);
+// Stack sizes here and in setup() leave more than twice what the tasks were seen to use (the
+// [health] line helped measure it). On the board without extra memory, Bluetooth leaves the heap
+// little room, and every kilobyte kept back for a stack is one the room list cannot have.
+// build_opt.h (2.8" board only) trims Bluetooth for the same reason: one phone at a time, no scanning.
+SET_LOOP_TASK_STACK_SIZE(12 * 1024);
 
 #define LOG(...) Serial.printf(__VA_ARGS__)
 
@@ -94,6 +98,9 @@ void cancelWrite() {
 }
 
 void saveWifi(const std::string& ssid, const std::string& pass) {
+  bool moved;
+  { Guard g; moved = ssid != state.ssid; }
+  if (moved) prefs.remove("speakers");        // another network: the speakers saved are not on it
   prefs.putString("ssid", ssid.c_str());
   prefs.putString("pass", pass.c_str());
   delay(200);
@@ -115,27 +122,71 @@ static bool currentRoom(sonos::Room& out) {
 }
 
 static std::string speakerIp;      // any speaker, used to ask for the room list
+static std::string savedSpeakers;  // the addresses kept in the settings, commas between them
 
-static void refreshRooms() {
+// Adds a speaker to a list of those to ask: three at most, none twice.
+static void addSpeaker(std::vector<std::string>& list, const std::string& ip) {
+  if (ip.empty() || list.size() >= 3) return;
+  for (const std::string& have : list)
+    if (have == ip) return;
+  list.push_back(ip);
+}
+
+// Keeps the speaker that answered and two more in the settings. After a restart they are asked
+// first: the search for speakers needs a kind of message that not every network passes on.
+static void saveSpeakers(const std::vector<sonos::Room>& rooms) {
+  std::vector<std::string> keep;
+  addSpeaker(keep, speakerIp);
+  for (const sonos::Room& r : rooms) addSpeaker(keep, r.ip);
+  std::string list;
+  for (const std::string& ip : keep) list += (list.empty() ? "" : ",") + ip;
+  if (list == savedSpeakers) return;          // flash wears with every write: only when it changed
+  savedSpeakers = list;
+  app::prefs.putString("speakers", list.c_str());
+}
+
+// False when no speaker answered. The rooms known so far stay, and the screen says "Searching"
+// only after three misses in a row: one lost answer is common while Bluetooth has the radio.
+static bool refreshRooms() {
+  static int misses = 0;
+  std::vector<std::string> ask;      // the speaker that answered last time, then two others
+  addSpeaker(ask, speakerIp);
+  {
+    Guard g;
+    for (const sonos::Room& r : state.rooms) addSpeaker(ask, r.ip);
+  }
+  for (size_t from = 0; from < savedSpeakers.size();) {     // after a restart no room is known: the saved ones
+    size_t comma = savedSpeakers.find(',', from);
+    if (comma == std::string::npos) comma = savedSpeakers.size();
+    addSpeaker(ask, savedSpeakers.substr(from, comma - from));
+    from = comma + 1;
+  }
   std::vector<sonos::Room> rooms;
   bool ok = false;
-  if (!speakerIp.empty()) ok = sonos::rooms(speakerIp, rooms);
+  for (size_t i = 0; i < ask.size() && !ok; i++) {
+    ok = sonos::rooms(ask[i], rooms);
+    if (ok) speakerIp = ask[i];
+  }
   if (!ok) {
-    speakerIp.clear();
-    if (sonos::discover(speakerIp)) ok = sonos::rooms(speakerIp, rooms);
+    std::string found;
+    ok = sonos::discover(found) && sonos::rooms(found, rooms);
+    if (ok) speakerIp = found;
   }
   std::string pick;
   LOG("[sonos] %d rooms via %s\n", (int)rooms.size(), ok ? speakerIp.c_str() : "no speaker");
+  if (ok) saveSpeakers(rooms);       // here, while the new list is still in `rooms`
   {
     Guard g;
-    state.sonosSeen = ok;
-    if (!ok) return;
-    state.rooms = rooms;
-    if (state.roomUuid.empty() && rooms.size() == 1) pick = rooms[0].uuid;
-    for (const sonos::Room& r : rooms)
+    misses = ok ? 0 : misses + 1;
+    if (ok || misses >= 3) state.sonosSeen = ok;
+    if (!ok) return false;
+    state.rooms.swap(rooms);           // no second copy of the list
+    if (state.roomUuid.empty() && state.rooms.size() == 1) pick = state.rooms[0].uuid;
+    for (const sonos::Room& r : state.rooms)
       if (r.uuid == state.roomUuid) state.roomName = r.name;
   }
   if (!pick.empty()) app::selectRoom(pick);
+  return true;
 }
 
 static void playLink(const std::string& link) {
@@ -172,7 +223,7 @@ static bool artPush(void* ctx, int x, int y, int w, int h, const uint16_t* px) {
 static void netTask(void*) {
   uint32_t lastRooms = 0, lastPoll = 0;
   int failures = 0, drawnEpoch = -1;
-  bool forceRooms = true;
+  bool forceRooms = true, roomsOk = false;
   std::string drawnKey;
   for (;;) {
     if (updater::active()) { delay(250); continue; }        // leave the memory and the radio to the update
@@ -180,11 +231,8 @@ static void netTask(void*) {
     { Guard g; up = state.wifiUp; }
     if (!up) { delay(250); forceRooms = true; continue; }
 
-    bool haveRooms;
-    { Guard g; haveRooms = !state.rooms.empty(); }
-    uint32_t every = haveRooms ? 60000 : 5000;
-    if (forceRooms || millis() - lastRooms > every) {
-      refreshRooms();
+    if (forceRooms || millis() - lastRooms > (roomsOk ? 60000u : 5000u)) {     // soon again after a miss
+      roomsOk = refreshRooms();
       lastRooms = millis();
       forceRooms = false;
     }
@@ -200,11 +248,16 @@ static void netTask(void*) {
     }
     if (!cmds.empty()) delay(250);          // let the speaker settle before asking what it is doing
 
-    if (hasRoom && (millis() - lastPoll >= 1000 || !cmds.empty())) {
+    // Every second while music plays, so the time on the screen moves. Less often when nothing
+    // plays, and while a phone is linked over Bluetooth, which needs the radio too.
+    bool busy;
+    { Guard g; busy = state.transport == 1 || state.transport == 3 || state.loadingUntil; }
+    uint32_t pollEvery = ble::connected() ? 3000 : busy ? 1000 : 2000;
+    if (hasRoom && (millis() - lastPoll >= pollEvery || !cmds.empty())) {
       lastPoll = millis();
-      int t = sonos::transport(room.coordinatorIp);
       sonos::Track track;
-      if (t >= 0 && sonos::nowPlaying(room.coordinatorIp, track)) {
+      int t = sonos::status(room.coordinatorIp, track);
+      if (t >= 0) {
         failures = 0;
         Guard g;
         state.transport = t;
@@ -341,8 +394,6 @@ static void nfcTask(void*) {
 // ---------------------------------------------------------------- screen task (loop)
 
 static bool roomsOpen = false;
-static uint32_t lastActive = 0;
-static bool dimmed = false;
 
 static void buildModel(ui::Model& m) {
   uint32_t now = millis();
@@ -442,6 +493,7 @@ void setup() {
   state.roomUuid = app::prefs.getString("room", "").c_str();
   state.roomName = app::prefs.getString("roomName", "").c_str();
   state.ssid = app::prefs.getString("ssid", "").c_str();
+  savedSpeakers = app::prefs.getString("speakers", "").c_str();
   std::string pass = app::prefs.getString("pass", "").c_str();
 
   ui::Model m;
@@ -452,6 +504,13 @@ void setup() {
   WiFi.setHostname(HOSTNAME);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
+  // A home with several access points has one name on all of them. Join the one heard best: the
+  // first one found may be rooms away, and it then answers slowly or turns the device down.
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+  WiFi.onEvent([](arduino_event_id_t e, arduino_event_info_t info) {
+    if (e == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) LOG("[wifi] not joined, reason %d\n", (int)info.wifi_sta_disconnected.reason);
+  });
   if (state.ssid.empty()) {
     startAccessPoint();
   } else {
@@ -459,9 +518,8 @@ void setup() {
   }
   app::webBegin();
   ble::begin();
-  xTaskCreatePinnedToCore(netTask, "net", 12 * 1024, nullptr, 1, nullptr, 0);
-  xTaskCreatePinnedToCore(nfcTask, "nfc", 6 * 1024, nullptr, 1, nullptr, 1);
-  lastActive = millis();
+  xTaskCreatePinnedToCore(netTask, "net", 9 * 1024, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(nfcTask, "nfc", 4608, nullptr, 1, nullptr, 1);
 }
 
 void loop() {
@@ -474,10 +532,11 @@ void loop() {
 
   // Wi-Fi: join, or open the setup network after 25 s without one
   bool connected = WiFi.status() == WL_CONNECTED;
-  bool ap;
+  bool ap, known;
   {
     Guard g;
     ap = state.apMode;
+    known = !state.ssid.empty();
     if (connected != state.wifiUp) {
       state.wifiUp = connected;
       state.ip = connected ? WiFi.localIP().toString().c_str() : "";
@@ -491,9 +550,22 @@ void loop() {
     state.apMode = false;
   }
   if (!connected && !ap && now - bootAt > 25000) startAccessPoint();
+  // After some refusals the Wi-Fi library stops trying by itself. Ask again every 15 s.
+  static uint32_t lastJoin = 0;
+  if (connected) lastJoin = now;
+  else if (known && !updater::active() && now - lastJoin > 15000) { lastJoin = now; WiFi.reconnect(); }
   if (connected && !mdnsOn) {
     mdnsOn = MDNS.begin(HOSTNAME);
     if (mdnsOn) MDNS.addService("http", "tcp", 80);
+  }
+
+  // A line every 15 s for whoever reads the serial log: memory and how well the radio is heard.
+  static uint32_t lastHealth = 0;
+  if (now - lastHealth >= 15000) {
+    lastHealth = now;
+    LOG("[health] memory %u free, %u at worst, %u in one piece; wifi %d dBm on channel %d; bluetooth %s\n",
+        (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(), (unsigned)ESP.getMaxAllocHeap(),
+        connected ? (int)WiFi.RSSI() : 0, (int)WiFi.channel(), ble::connected() ? "linked" : "waiting");
   }
 
   // one missed reading does not count as lifting the finger
@@ -504,14 +576,8 @@ void loop() {
   else if (misses < 3 && ++misses < 3) { down = true; x = lastX; y = lastY; }
   ui::Model m;
   buildModel(m);
-  if (down) {
-    lastActive = now;
-    if (m.screen == ui::MESSAGE) { Guard g; state.messageUntil = 0; }   // a tap dismisses a message
-  }
+  if (down && m.screen == ui::MESSAGE) { Guard g; state.messageUntil = 0; }   // a tap dismisses a message
   handle(ui::touch(m, down, x, y));
-  if (m.screen != ui::IDLE) lastActive = now;
-  bool dim = now - lastActive > DIM_AFTER_MS;
-  if (dim != dimmed) { dimmed = dim; board::backlight(dim ? BACKLIGHT_DIM : BACKLIGHT_FULL); }
 
   app::uiScreen.store(m.screen);
   ui::render(m, now);

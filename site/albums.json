@@ -1,0 +1,43 @@
+[
+  {
+    "id": "kind-of-blue",
+    "title": "Kind of Blue",
+    "artist": "Miles Davis",
+    "service": "Spotify",
+    "cover": "",
+    "url": "",
+    "tracks": [["So What", 0], ["Freddie Freeloader", 0], ["Blue in Green", 0], ["All Blues", 0], ["Flamenco Sketches", 0]]
+  },
+  {
+    "id": "rumours",
+    "title": "Rumours",
+    "artist": "Fleetwood Mac",
+    "service": "Apple Music",
+    "cover": "",
+    "url": "",
+    "tracks": [["Second Hand News", 0], ["Dreams", 0], ["Never Going Back Again", 0], ["Don't Stop", 0], ["Go Your Own Way", 0], ["Songbird", 0],
+               ["The Chain", 0], ["You Make Loving Fun", 0], ["I Don't Want to Know", 0], ["Oh Daddy", 0], ["Gold Dust Woman", 0]]
+  },
+  {
+    "id": "random-access-memories",
+    "title": "Random Access Memories",
+    "artist": "Daft Punk",
+    "service": "Tidal",
+    "cover": "",
+    "url": "",
+    "tracks": [["Give Life Back to Music", 0], ["The Game of Love", 0], ["Giorgio by Moroder", 0], ["Within", 0], ["Instant Crush", 0],
+               ["Lose Yourself to Dance", 0], ["Touch", 0], ["Get Lucky", 0], ["Beyond", 0], ["Motherboard", 0], ["Fragments of Time", 0],
+               ["Doin' It Right", 0], ["Contact", 0]]
+  },
+  {
+    "id": "buena-vista-social-club",
+    "title": "Buena Vista Social Club",
+    "artist": "Buena Vista Social Club",
+    "service": "Deezer",
+    "cover": "",
+    "url": "",
+    "tracks": [["Chan Chan", 0], ["De Camino a la Vereda", 0], ["El Cuarto de Tula", 0], ["Pueblo Nuevo", 0], ["Dos Gardenias", 0],
+               ["¿Y Tú Qué Has Hecho?", 0], ["Veinte Años", 0], ["El Carretero", 0], ["Candela", 0], ["Amor de Loca Juventud", 0],
+               ["Orgullecida", 0], ["Murmullo", 0], ["Buena Vista Social Club", 0], ["La Bayamesa", 0]]
+  }
+]
