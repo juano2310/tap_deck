@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tap_deck/card/card_layout.dart';
@@ -28,5 +29,29 @@ void main() {
         expect(header.getUint32(4), (CardLayout.height * 150 / 25.4).round());
       }
     }
+  });
+
+  test('the ground is printed black or white, or left clear', () async {
+    const Map<CardGround, List<int>> corner = <CardGround, List<int>>{
+      CardGround.black: <int>[10, 10, 9, 255],
+      CardGround.white: <int>[255, 255, 255, 255],
+      CardGround.clear: <int>[0, 0, 0, 0],
+    };
+    for (final CardGround ground in CardGround.values) {
+      for (final CardSide side in CardSide.values) {
+        final CardArt art = CardArt(album: album(10).copyWith(ground: ground));
+        final ui.Image image = await decodeImage(await renderCardPng(art, side, dpi: 150));
+        final ByteData pixels = (await image.toByteData())!;
+        // The last pixel: bottom right, where nothing but the ground is drawn.
+        expect(pixels.buffer.asUint8List().sublist(pixels.lengthInBytes - 4), corner[ground], reason: '$ground $side');
+      }
+    }
+  });
+
+  test('the ground is saved with the card, and older cards are black', () {
+    final Map<String, Object?> json = album(1).copyWith(ground: CardGround.white).toJson();
+    expect(Album.fromJson(json).ground, CardGround.white);
+    json.remove('ground');
+    expect(Album.fromJson(json).ground, CardGround.black);
   });
 }

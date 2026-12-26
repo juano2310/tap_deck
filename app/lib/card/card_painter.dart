@@ -11,7 +11,7 @@ enum CardSide { front, back }
 
 /// Everything needed to draw one card.
 class CardArt {
-  const CardArt({required this.album, this.cover, this.logo, this.ground = true});
+  const CardArt({required this.album, this.cover, this.logo});
 
   final Album album;
 
@@ -20,9 +20,48 @@ class CardArt {
 
   /// The service's logo file, null when none is installed (its name is printed instead).
   final ui.Image? logo;
+}
 
-  /// False leaves the background clear, for printing on black cards.
-  final bool ground;
+/// The inks of a card. On white they are the Fox One colours for a light band.
+class CardInks {
+  const CardInks._({required this.ground, required this.text, required this.muted, required this.line, required this.blank});
+
+  /// Null leaves the ground clear.
+  final Color? ground;
+  final Color text;
+  final Color muted;
+  final Color line;
+
+  /// Where the cover goes, while there is none.
+  final Color blank;
+
+  static const CardInks _black = CardInks._(
+    ground: FoxColors.bg,
+    text: FoxColors.text,
+    muted: FoxColors.muted,
+    line: FoxColors.line,
+    blank: FoxColors.surface,
+  );
+  static const CardInks _clear = CardInks._(
+    ground: null,
+    text: FoxColors.text,
+    muted: FoxColors.muted,
+    line: FoxColors.line,
+    blank: FoxColors.surface,
+  );
+  static const CardInks _white = CardInks._(
+    ground: Color(0xFFFFFFFF),
+    text: FoxColors.bg,
+    muted: Color(0xFF56554F),
+    line: Color(0xFFC4C3BC),
+    blank: Color(0xFFE4E3DD),
+  );
+
+  static CardInks of(CardGround ground) => switch (ground) {
+        CardGround.black => _black,
+        CardGround.white => _white,
+        CardGround.clear => _clear,
+      };
 }
 
 TextPainter _layout(String text, TextStyle style, {double maxWidth = double.infinity, int maxLines = 1}) {
@@ -47,39 +86,41 @@ void _draw(Canvas canvas, TextPainter tp, double x, double baseline, {bool right
 void paintCard(Canvas canvas, Size size, CardArt art, CardSide side) {
   final double k = size.width / CardLayout.width; // pixels per millimetre
   final Album album = art.album;
+  final CardInks ink = CardInks.of(album.ground);
   final Paint fill = Paint();
 
-  TextStyle sans(double mm, {FontWeight weight = FontWeight.w400, Color color = FoxColors.text, double tracking = 0}) {
+  TextStyle sans(double mm, {FontWeight weight = FontWeight.w400, Color? color, double tracking = 0}) {
     return TextStyle(
       fontFamily: FoxText.sans,
       fontSize: mm * k,
       fontWeight: weight,
-      color: color,
+      color: color ?? ink.text,
       letterSpacing: tracking * k,
       height: 1.0,
     );
   }
 
-  TextStyle mono(double mm, {Color color = FoxColors.muted, double tracking = CardLayout.labelTracking}) {
+  TextStyle mono(double mm, {Color? color, double tracking = CardLayout.labelTracking}) {
     return TextStyle(
       fontFamily: FoxText.monoFamily,
       fontSize: mm * k,
       fontWeight: FontWeight.w500,
-      color: color,
+      color: color ?? ink.muted,
       letterSpacing: tracking * k,
       height: 1.0,
     );
   }
 
   void rule(double y, {double x0 = 0, double x1 = CardLayout.width}) {
-    fill.color = FoxColors.line;
+    fill.color = ink.line;
     canvas.drawRect(Rect.fromLTRB(x0 * k, (y - CardLayout.rule / 2) * k, x1 * k, (y + CardLayout.rule / 2) * k), fill);
   }
 
   canvas.save();
   canvas.clipRect(Offset.zero & size);
-  if (art.ground) {
-    fill.color = FoxColors.bg;
+  final Color? ground = ink.ground;
+  if (ground != null) {
+    fill.color = ground;
     canvas.drawRect(Offset.zero & size, fill);
   }
 
@@ -97,7 +138,7 @@ void paintCard(Canvas canvas, Size size, CardArt art, CardSide side) {
       final Rect src = Rect.fromLTWH((w - s) / 2, (h - s) / 2, s, s);
       canvas.drawImageRect(cover, src, square, Paint()..filterQuality = FilterQuality.high);
     } else {
-      fill.color = FoxColors.surface;
+      fill.color = ink.blank;
       canvas.drawRect(square, fill);
     }
 
@@ -113,7 +154,7 @@ void paintCard(Canvas canvas, Size size, CardArt art, CardSide side) {
     final double artistBaseline = CardLayout.titleFirstBaseline + CardLayout.titleLine * lines - 0.5;
     _draw(
       canvas,
-      _layout(album.artist, sans(CardLayout.artistSize, color: FoxColors.muted), maxWidth: textWidth * k),
+      _layout(album.artist, sans(CardLayout.artistSize, color: ink.muted), maxWidth: textWidth * k),
       m * k,
       artistBaseline * k,
     );
@@ -133,7 +174,7 @@ void paintCard(Canvas canvas, Size size, CardArt art, CardSide side) {
     } else {
       _draw(
         canvas,
-        _layout(album.service.label.toUpperCase(), mono(CardLayout.labelSize, color: FoxColors.text)),
+        _layout(album.service.label.toUpperCase(), mono(CardLayout.labelSize, color: ink.text)),
         m * k,
         CardLayout.footBaseline * k,
       );

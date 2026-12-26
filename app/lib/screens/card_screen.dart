@@ -46,7 +46,6 @@ class _CardScreenState extends State<CardScreen> {
   late Album _album = widget.album;
   ui.Image? _cover;
   ui.Image? _logo;
-  bool _ground = true;
   bool _busy = false;
   String? _error;
   String? _note;
@@ -85,10 +84,11 @@ class _CardScreenState extends State<CardScreen> {
 
   /// The service logo is optional: without the file the service's name is printed.
   Future<void> _loadLogo() async {
+    final String asset = _album.service.logoAsset(_album.ground);
     try {
-      final ByteData data = await rootBundle.load(_album.service.logoAsset);
+      final ByteData data = await rootBundle.load(asset);
       final ui.Image image = await decodeImage(data.buffer.asUint8List());
-      if (mounted) {
+      if (mounted && asset == _album.service.logoAsset(_album.ground)) {
         setState(() => _logo = image);
       }
     } catch (_) {
@@ -96,7 +96,7 @@ class _CardScreenState extends State<CardScreen> {
     }
   }
 
-  CardArt get _art => CardArt(album: _album, cover: _cover, logo: _logo, ground: _ground);
+  CardArt get _art => CardArt(album: _album, cover: _cover, logo: _logo);
 
   String _fileName(String side) {
     final String base = _album.title.replaceAll(RegExp(r'[^A-Za-z0-9 _-]'), '').trim();
@@ -142,6 +142,17 @@ class _CardScreenState extends State<CardScreen> {
     if (coverChanged) {
       await _loadCover();
     }
+  }
+
+  /// Black, white, clear, and round again. The choice is kept with the card.
+  Future<void> _nextGround() async {
+    final CardGround next = CardGround.values[(_album.ground.index + 1) % CardGround.values.length];
+    setState(() {
+      _album = _album.copyWith(ground: next);
+      _logo = null;
+    });
+    _loadLogo();
+    await widget.controller.saveCard(_album);
   }
 
   Future<void> _playNow() async {
@@ -246,9 +257,17 @@ class _CardScreenState extends State<CardScreen> {
             IndexRow(
               index: 3,
               title: 'Background',
-              detail: _ground ? 'Printed black, for white cards' : 'Left clear, for black cards',
-              trailing: _ground ? 'On' : 'Off',
-              onTap: () => setState(() => _ground = !_ground),
+              detail: switch (_album.ground) {
+                CardGround.black => 'Light text on printed black',
+                CardGround.white => 'Dark text on white',
+                CardGround.clear => 'Nothing printed, for black cards',
+              },
+              trailing: switch (_album.ground) {
+                CardGround.black => 'Black',
+                CardGround.white => 'White',
+                CardGround.clear => 'Clear',
+              },
+              onTap: _busy ? null : _nextGround,
             ),
             const Hairline(),
             IndexRow(

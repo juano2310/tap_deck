@@ -6,7 +6,13 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, "..", "fonts")
-BG, TEXT, MUTED, LINE = (10, 10, 9), (242, 241, 236), (142, 141, 134), (42, 42, 39)
+BLACK = (10, 10, 9), (242, 241, 236), (142, 141, 134), (42, 42, 39)      # ground, text, muted, line
+WHITE = (255, 255, 255), (10, 10, 9), (86, 85, 79), (196, 195, 188)
+BG, TEXT, MUTED, LINE = BLACK
+
+def ground(inks):
+    global BG, TEXT, MUTED, LINE
+    BG, TEXT, MUTED, LINE = inks
 CARD_W, CARD_H = 54.0, 85.6      # ISO ID-1, portrait
 M = 4.0                          # side margin
 FOOT_BASE = CARD_H - 4.6         # baseline of the bottom legend (stays above the 2.7 mm rail lip)
@@ -33,7 +39,8 @@ class Canvas:
             self.d.text((px, base * self.k), c, font=f, fill=fill, anchor="ls")
             px += f.getlength(c) + track * self.k
         return s
-    def rule(self, y, x0=0.0, x1=CARD_W, t=0.12, fill=LINE):
+    def rule(self, y, x0=0.0, x1=CARD_W, t=0.12, fill=None):
+        fill = fill or LINE
         self.d.rectangle((x0 * self.k, (y - t / 2) * self.k, x1 * self.k, (y + t / 2) * self.k), fill=fill)
 
 def wrap(c, f, s, max_w, max_lines):
@@ -110,6 +117,10 @@ if __name__ == "__main__":
     cover = Image.open(os.path.join(HERE, "cover.png"))
     front(DEMO, cover).save(os.path.join(HERE, "card_front.png"))
     back(DEMO).save(os.path.join(HERE, "card_back.png"))
+    ground(WHITE)
+    front(DEMO, cover).save(os.path.join(HERE, "card_front_white.png"))
+    back(DEMO).save(os.path.join(HERE, "card_back_white.png"))
+    ground(BLACK)
     long = dict(DEMO, title="An Album With A Much Longer Title Than Usual", tracks=[("Track number %d with a long name" % i, 150 + i * 7) for i in range(1, 27)])
     back(long).save(os.path.join(HERE, "card_back_26.png"))
     front(long, cover).save(os.path.join(HERE, "card_front_long.png"))
