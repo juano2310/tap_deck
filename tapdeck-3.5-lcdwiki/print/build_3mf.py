@@ -17,7 +17,7 @@ from presets import Presets, META
 
 STL = os.path.join(HERE, "..", "case", "out")
 OUT = os.path.join(STL, "3mf")
-BS_DIR = os.environ.get("BAMBU_STUDIO_DIR", "/home/claude/tools/bambu/squashfs-root")
+BS_DIR = os.environ.get("BAMBU_STUDIO_DIR", os.path.expanduser("~/tools/bambu/squashfs-root"))
 BS = os.path.join(BS_DIR, "AppRun")
 PROFILES = os.path.join(BS_DIR, "resources", "profiles", "BBL")
 

@@ -90,8 +90,14 @@ for name in ("albums.json", "shots.json"):                      # both are writt
     (out / name).unlink()
 
 
+# the mark that stands before the name, taken from the logo's own file so the two cannot drift apart
+logo = (root / "assets" / "logo" / "tapdeck_mark_small.svg").read_text()
+mark = ('<svg class="mark" viewBox="%s" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="%s"/></svg>'
+        % (re.search(r'viewBox="([^"]+)"', logo).group(1), re.search(r' d="([^"]+)"', logo).group(1)))
+
+
 def fill(text):
-    return (text.replace("%SITE_URL%", site_url).replace("%BASE%", base).replace("%REPO_URL%", repo_url)
+    return (text.replace("%SITE_URL%", site_url).replace("%BASE%", base).replace("%REPO_URL%", repo_url).replace("%MARK%", mark)
             .replace("%ALBUMS%", inline(albums)).replace("%SHOTS%", inline(shots)))
 
 
