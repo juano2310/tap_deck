@@ -4,7 +4,19 @@
 
 namespace gfx {
 
-static uint16_t g_buf[Strip::MAX_PIXELS];
+// Only a band of the strip is in memory at a time. The strip notes what is to be drawn, and push()
+// draws it once per band, with what falls outside the band left out.
+static uint16_t g_buf[Strip::BAND_PIXELS];
+
+struct Op {
+  enum Kind : uint8_t { FILL, TEXT, DOT } kind;
+  Color color;
+  int16_t x, y, w, h;          // TEXT: y is the baseline, w the most width. DOT: w is the diameter
+  int8_t tracking;
+  const Font* font;
+  std::string text;
+};
+static Op g_ops[Strip::MAX_OPS];
 
 static const Glyph* findGlyph(const Font& f, uint32_t cp) {
   int lo = 0, hi = (int)f.count - 1;
@@ -86,23 +98,50 @@ static inline Color blend(Color bg, Color fg, uint8_t a) {  // a 0..15
 Strip::Strip(int x, int y, int w, int h, Color bg) : x0_(x), y0_(y), w_(w), h_(h) {
   if (w_ > W) w_ = W;
   if (w_ * h_ > MAX_PIXELS) h_ = MAX_PIXELS / w_;
-  int n = w_ * h_;
-  for (int i = 0; i < n; i++) g_buf[i] = bg;
+  bg_ = bg;
+  bandH_ = 0;
+  count_ = 0;
 }
 
 void Strip::fill(int x, int y, int w, int h, Color c) {
-  int ax = x - x0_, ay = y - y0_;
+  if (count_ >= MAX_OPS) return;
+  Op& o = g_ops[count_++];
+  o.kind = Op::FILL; o.color = c;
+  o.x = (int16_t)x; o.y = (int16_t)y; o.w = (int16_t)w; o.h = (int16_t)h;
+}
+
+int Strip::text(const Font& f, int x, int baseline, const char* s, Color c, int maxWidth, int tracking) {
+  if (count_ < MAX_OPS) {
+    Op& o = g_ops[count_++];
+    o.kind = Op::TEXT; o.color = c;
+    o.x = (int16_t)x; o.y = (int16_t)baseline; o.w = (int16_t)maxWidth; o.h = 0;
+    o.tracking = (int8_t)tracking;
+    o.font = &f;
+    o.text = s;
+  }
+  return drawText(f, x, baseline, s, c, maxWidth, tracking);      // no band is open: it only measures
+}
+
+void Strip::dot(int cx, int cy, int d, Color c) {
+  if (count_ >= MAX_OPS) return;
+  Op& o = g_ops[count_++];
+  o.kind = Op::DOT; o.color = c;
+  o.x = (int16_t)cx; o.y = (int16_t)cy; o.w = (int16_t)d; o.h = 0;
+}
+
+void Strip::drawFill(int x, int y, int w, int h, Color c) {
+  int ax = x - x0_, ay = y - bandY_;
   if (ax < 0) { w += ax; ax = 0; }
   if (ay < 0) { h += ay; ay = 0; }
   if (ax + w > w_) w = w_ - ax;
-  if (ay + h > h_) h = h_ - ay;
+  if (ay + h > bandH_) h = bandH_ - ay;
   for (int j = 0; j < h; j++) {
     uint16_t* row = g_buf + (ay + j) * w_ + ax;
     for (int i = 0; i < w; i++) row[i] = c;
   }
 }
 
-int Strip::text(const Font& f, int x, int baseline, const char* s, Color c, int maxWidth, int tracking) {
+int Strip::drawText(const Font& f, int x, int baseline, const char* s, Color c, int maxWidth, int tracking) {
   const Glyph* ell = nullptr;
   int limit64 = 0;
   bool cut = false;
@@ -116,12 +155,12 @@ int Strip::text(const Font& f, int x, int baseline, const char* s, Color c, int 
   int start64 = x64;
   auto draw = [&](const Glyph* g) {
     int gx = ((x64 + 32) >> 6) + g->xo - x0_;
-    int gy = baseline - g->yo - y0_;
+    int gy = baseline - g->yo - bandY_;
     int stride = (g->w + 1) / 2;
     const uint8_t* src = f.bmp + g->off;
     for (int j = 0; j < g->h; j++) {
       int py = gy + j;
-      if (py < 0 || py >= h_) continue;
+      if (py < 0 || py >= bandH_) continue;
       const uint8_t* row = src + j * stride;
       uint16_t* dst = g_buf + py * w_;
       for (int i = 0; i < g->w; i++) {
@@ -146,13 +185,13 @@ int Strip::text(const Font& f, int x, int baseline, const char* s, Color c, int 
   return (x64 + 63) >> 6;
 }
 
-void Strip::dot(int cx, int cy, int d, Color c) {
+void Strip::drawDot(int cx, int cy, int d, Color c) {
   // (cx, cy) is the centre in continuous coordinates; 4x4 samples per pixel, in 1/8 px units
   int r = d * 4;
   for (int y = cy - d / 2 - 1; y <= cy + d / 2; y++) {
     for (int x = cx - d / 2 - 1; x <= cx + d / 2; x++) {
-      int ax = x - x0_, ay = y - y0_;
-      if (ax < 0 || ay < 0 || ax >= w_ || ay >= h_) continue;
+      int ax = x - x0_, ay = y - bandY_;
+      if (ax < 0 || ay < 0 || ax >= w_ || ay >= bandH_) continue;
       int hit = 0;
       for (int sy = 0; sy < 4; sy++)
         for (int sx = 0; sx < 4; sx++) {
@@ -165,7 +204,23 @@ void Strip::dot(int cx, int cy, int d, Color c) {
   }
 }
 
-void Strip::push() { lcdPush(x0_, y0_, w_, h_, g_buf); }
+void Strip::push() {
+  if (w_ <= 0) return;
+  const int most = BAND_PIXELS / w_;
+  for (int done = 0; done < h_; done += bandH_) {
+    bandY_ = y0_ + done;
+    bandH_ = h_ - done < most ? h_ - done : most;
+    for (int i = 0, n = w_ * bandH_; i < n; i++) g_buf[i] = bg_;
+    for (int i = 0; i < count_; i++) {
+      const Op& o = g_ops[i];
+      if (o.kind == Op::FILL) drawFill(o.x, o.y, o.w, o.h, o.color);
+      else if (o.kind == Op::TEXT) drawText(*o.font, o.x, o.y, o.text.c_str(), o.color, o.w, o.tracking);
+      else drawDot(o.x, o.y, o.w, o.color);
+    }
+    lcdPush(x0_, bandY_, w_, bandH_, g_buf);
+  }
+  bandH_ = 0;
+}
 
 void fillRect(int x, int y, int w, int h, Color c) {
   while (h > 0) {

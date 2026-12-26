@@ -16,7 +16,7 @@ namespace {
 
 // The panel is driven through ESP-IDF's ST7789 driver on SPI3, as the maker's firmware does.
 // Driving it with Arduino's SPIClass on HSPI left the real panel blank.
-constexpr int PUSH_PIXELS = gfx::W * 16;
+constexpr int PUSH_PIXELS = gfx::W * 6;
 DMA_ATTR uint16_t pushBuf[PUSH_PIXELS];
 esp_lcd_panel_io_handle_t io = nullptr;
 esp_lcd_panel_handle_t lcd = nullptr;

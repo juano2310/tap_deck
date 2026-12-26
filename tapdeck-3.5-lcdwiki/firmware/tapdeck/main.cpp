@@ -10,18 +10,25 @@
 #include <ESPmDNS.h>
 #include <Preferences.h>
 #include <WiFi.h>
+#include <esp_heap_caps.h>
 
 #include <atomic>
+#include <deque>
+#include <map>
 
 #include "app.h"
 #include "art.h"
+#include "arturl.h"
 #include "ble.h"
 #include "board.h"
 #include "config.h"
+#include "covers.h"
 #include "gfx.h"
 #include "http.h"
 #include "nfc.h"
+#include "radio.h"
 #include "sharelink.h"
+#include "text.h"
 #include "ui.h"
 #include "updater.h"
 
@@ -29,6 +36,7 @@
 // [health] line helped measure it). On the board without extra memory, Bluetooth leaves the heap
 // little room, and every kilobyte kept back for a stack is one the room list cannot have.
 // build_opt.h (2.8" board only) trims Bluetooth for the same reason: one phone at a time, no scanning.
+// The network task has more than the others: a secure connection for a cover is set up on its stack.
 SET_LOOP_TASK_STACK_SIZE(12 * 1024);
 
 #define LOG(...) Serial.printf(__VA_ARGS__)
@@ -211,97 +219,492 @@ static void playLink(const std::string& link) {
     app::message(false, "Failed", "Speaker not reachable.", room.name, "", 5000);
 }
 
-static size_t httpRead(void* ctx, uint8_t* buf, size_t n) {
-  Http* h = (Http*)ctx;
-  return buf ? h->read(buf, n) : h->skip(n);
+// Seconds into the track now: the speaker says it at every poll, the clock counts on from there.
+// The caller holds the lock.
+static int positionNow(uint32_t now) {
+  int p = state.track.position;
+  if (state.transport == 1 && state.trackAt) p += (int)((now - state.trackAt) / 1000);
+  return state.track.duration > 0 && p > state.track.duration ? state.track.duration : p;
+}
+
+// The caller holds the lock.
+static void setTransport(int t, uint32_t now) {
+  state.track.position = positionNow(now);
+  state.trackAt = now;
+  state.transport = t;
+}
+
+// The caller holds the lock.
+static void musicPlays() {
+  state.loadingUntil = 0;
+  if (state.messageTag == "Card" && state.messageOk) state.messageUntil = 0;   // "Starting." has done its job
+}
+
+// What the network task heard from the speaker. Only that task uses it.
+static struct {
+  uint32_t checkAt = 0;             // when to ask where in the track it is; the times here are 0 for never
+  uint32_t missedAt = 0;            // when something changed without an event
+  uint32_t lastAnswer = 0;
+  bool regrouped = false;           // the room plays what another speaker tells it to
+  // The tracks around the one that plays, whose covers are kept ready.
+  std::map<int, sonos::Track> queue;        // by their place in the speaker's queue; without a title: there is none
+  sonos::Track next;                        // the one the speaker says comes next
+  std::deque<sonos::Track> played;          // those before, the last one first
+  int queueFor = -1;                        // the track the queue was last begun for
+  bool changed = true;                      // something in here is new
+} heard;
+
+const int AROUND = 3;               // how many covers are kept ready on each side
+
+static bool due(uint32_t at) { return at && (int32_t)(millis() - at) >= 0; }
+
+// Shows what the speaker says by itself: another track, a pause.
+static void readEvents() {
+  sonos::Event e;
+  while (sonos::nextEvent(e)) {
+    uint32_t now = millis();
+    const sonos::Track& t = e.track;
+    bool other;
+    {
+      Guard g;
+      other = e.hasTrack && !t.title.empty() &&
+              (t.title != state.track.title || t.number != state.track.number || t.artist != state.track.artist);
+      if (other) {
+        state.track = t;                    // from its first second on: events do not say where it is
+        state.trackAt = now;
+        state.trackValid = true;
+      }
+      // Between two tracks a speaker is "changing" for a moment: no reason to show that it loads.
+      if (e.transport >= 0 && e.transport != state.transport && !(e.transport == 3 && state.transport == 1)) setTransport(e.transport, now);
+      if (e.transport == 1) musicPlays();
+    }
+    LOG("[events] state %d%s\n", e.transport, other ? ", another track" : "");
+    if (e.hasTrack && t.follows) heard.regrouped = true;
+    if (e.hasNext && e.next.artPath != heard.next.artPath) { heard.next = e.next; heard.queueFor = -1; heard.changed = true; }
+    heard.checkAt = (now + 600) | 1;
+    heard.missedAt = 0;
+    heard.lastAnswer = now;
+    e = sonos::Event();
+  }
+}
+
+// ---- album covers
+
+struct Fetch {
+  std::string name;                         // the cover on its way
+  bool ahead = false;                       // it is for another track than the one that plays: only kept, not drawn
+  int epoch = 0;
+  uint32_t until = 0;                       // when it is given up
+  bool dropped = false;                     // it made room for something else
+};
+static Fetch coming;
+
+static int drawnEpoch = -1;                 // the screen and the cover that were drawn last
+static std::string drawnName;
+
+// Tracks of one album have one cover. Where the album is not known the title is in the name, as some
+// sources give every track the same address for its cover.
+static std::string coverName(const sonos::Track& t) {
+  if (t.artPath.empty()) return std::string();
+  return t.album.empty() ? t.artPath + "\n" + t.title : t.album + "\n" + t.artist;
 }
 
 static bool artPush(void* ctx, int x, int y, int w, int h, const uint16_t* px) {
   return board::pushArt(*(int*)ctx, x, y, w, h, px);
 }
 
+// True when the cover of the track that plays is on the screen. When it is not, but is kept, it is
+// put there.
+static bool coverShown() {
+  std::string name;
+  { Guard g; name = coverName(state.track); }
+  int epoch = ui::artEpoch();
+  if (epoch == drawnEpoch && name == drawnName) return true;
+  uint32_t began = millis();
+  if (name.empty() || !covers::draw(name, artPush, &epoch, ui::ART_X, ui::ART_Y)) return false;
+  drawnEpoch = epoch;
+  drawnName = name;
+  int took = (int)(millis() - began);
+  LOG("[art] kept: %d ms\n", took);
+  Guard g;
+  state.coverFrom = "memory"; state.coverHttp = 200; state.coverDecode = 0; state.coverMs = took;
+  return true;
+}
+
+// Which covers to keep, in the order they are fetched: this track, the next, the one before, and so on.
+static std::vector<const sonos::Track*> plan;
+static std::vector<std::string> hopeless;   // covers of the plan that could not be had
+
+static void makePlan() {
+  static sonos::Track now;
+  {
+    Guard g;
+    const sonos::Track& t = state.track;
+    if (t.title != now.title || t.number != now.number || t.artist != now.artist || t.artPath != now.artPath) {
+      if (!now.title.empty() && t.title != now.title) {
+        heard.played.push_front(now);
+        if (heard.played.size() > (size_t)AROUND) heard.played.pop_back();
+      }
+      now = t;
+      if (heard.next.artPath == now.artPath) heard.next = sonos::Track();      // it plays now; what follows is not known yet
+      heard.changed = true;
+    }
+  }
+  if (!heard.changed) return;
+  heard.changed = false;
+  int n = now.number;
+  auto here = heard.queue.find(n), after = heard.queue.find(n + 1);
+  // The queue is only believed as long as it agrees with the speaker about this track and the next.
+  // It does not when it was changed, when it plays in mixed order, or when the music is not from it.
+  bool ordered = here != heard.queue.end() && here->second.title == now.title &&
+                 (heard.next.artPath.empty() || after == heard.queue.end() || after->second.artPath == heard.next.artPath);
+  if (!ordered) heard.queue.clear();        // asked for once more: see fillQueue()
+  for (auto i = heard.queue.begin(); i != heard.queue.end();)
+    if (i->first < n - AROUND || i->first > n + AROUND) i = heard.queue.erase(i); else ++i;
+  plan.clear();
+  hopeless.clear();
+  std::vector<std::string> names;
+  auto add = [&](const sonos::Track& t) {
+    std::string name = coverName(t);
+    if (name.empty()) return;
+    for (const std::string& have : names)
+      if (have == name) return;
+    names.push_back(name);
+    plan.push_back(&t);
+  };
+  add(now);
+  if (!ordered) {
+    add(heard.next);
+    for (const sonos::Track& t : heard.played) add(t);
+  }
+  for (int step = 1; step <= AROUND; step++)
+    for (int at : {n + step, n - step})
+      if (heard.queue.count(at)) add(heard.queue[at]);
+  covers::keep(names);
+}
+
+// Asks for what is missing of the queue around this track. False when there is nothing to ask.
+static bool fillQueue(const std::string& speaker) {
+  static uint32_t again = 0;
+  int n;
+  { Guard g; n = state.track.number; }
+  if (n <= 0 || (again && !due(again))) return false;
+  if (heard.queue.empty()) {
+    if (heard.queueFor == n) return false;  // it did not agree: not for this track again
+    heard.queueFor = n;
+  }
+  int from = 0, to = 0;
+  for (int at = n - AROUND < 1 ? 1 : n - AROUND; at <= n + AROUND; at++)
+    if (!heard.queue.count(at)) { if (!from) from = at; to = at; }
+  if (!from) return false;
+  if (to - from > AROUND) to = from + AROUND;             // four at a time: the reply is held in memory
+  std::vector<sonos::Track> list;
+  bool ok = sonos::queue(speaker, from - 1, to - from + 1, list);
+  again = ok ? 0 : (millis() + 3000) | 1;
+  if (!ok) { if (heard.queue.empty()) heard.queueFor = -1; return true; }
+  for (int at = from; at <= to; at++) heard.queue[at] = at - from < (int)list.size() ? list[at - from] : sonos::Track();
+  // Only believed once this track is there as well: it can come with the second reply.
+  if (heard.queue.count(n)) heard.changed = true;
+  return true;
+}
+
+// Asked again and again while a cover comes in. A tap on Next or a card does not wait for it. When
+// another track starts meanwhile, its cover goes on the screen at once if it is kept; the one that is
+// coming in is then loaded to its end if it is still one of those to keep.
+static bool coverWanted() {
+  if ((int32_t)(millis() - coming.until) >= 0) return false;
+  bool go = true;
+  if (sonos::eventWaits()) {
+    if (heap_caps_get_free_size(MALLOC_CAP_8BIT) > 16000) {
+      readEvents();
+      makePlan();
+      std::string name;
+      { Guard g; name = coverName(state.track); }
+      if (name != coming.name) {
+        coming.ahead = true;
+        go = coverShown() && covers::kept(coming.name);
+      }
+    } else if (coming.ahead) go = false;    // no memory to read it now
+  }
+  if (go) { Guard g; go = state.commands.empty(); }
+  if (!go) coming.dropped = true;
+  return go;
+}
+
+static size_t httpRead(void* ctx, uint8_t* buf, size_t n) {
+  Http* h = (Http*)ctx;
+  if (!coverWanted()) return 0;
+  return buf ? h->read(buf, n) : h->skip(n);
+}
+
+// The rows of a cover from the network: onto the screen, and into the store.
+static bool coverRow(void*, int x, int y, int w, int h, const uint16_t* px) {
+  if (h == 1 && x == ui::ART_X) covers::row(y - ui::ART_Y, w, px);
+  return coming.ahead || board::pushArt(coming.epoch, x, y, w, h, px);
+}
+
+struct Cover {
+  std::string from;        // who was asked: "speaker", or the picture server's name
+  int http = -1, decode = -9;
+  bool settled = false;    // drawn, or it cannot be drawn however often it is asked for
+};
+
+// Asks a picture server on the internet. Plain http first, where the server allows it: a secure
+// connection costs this board some 40 KB of memory and a second or two, and a cover is no secret.
+static int webCover(Http& h, const std::string& url) {
+  static std::string secureOnly;            // the last server that wanted https
+  text::Url u;
+  if (!text::splitUrl(url, u)) return -1;
+  if (u.secure && u.port == 443 && u.host != secureOnly) {
+    int status = h.get("http://" + u.host + u.path, 4000);
+    if (status == 200 && !h.secure()) return status;
+    if (coming.dropped) return -1;
+    secureOnly = u.host;
+    if (status == 200) return status;       // it sent us on to https, and that worked
+  }
+  return h.get(url, 8000);
+}
+
+// Fetches the cover of a track and keeps it. Draws it too, unless it is for a later track.
+static Cover fetchCover(const std::string& speaker, const sonos::Track& t, bool ahead, int epoch) {
+  Cover c;
+  Http h;
+  coming.name = coverName(t);
+  coming.ahead = ahead;
+  coming.epoch = epoch;
+  coming.until = millis() + 15000;
+  coming.dropped = false;
+  h.waitWhile(coverWanted);
+  bool web = arturl::isWeb(t.artPath);
+  if (web) h.keepOpen(true);                // another way of asking goes over the same connection
+  for (int attempt = 0;; attempt++) {
+    if (!web) {
+      c.from = "speaker";
+      c.http = h.request(speaker, 1400, "GET", t.artPath, "", "", 5000);
+    } else {
+      std::string url = arturl::sized(t.artPath, ui::ART_SIZE, attempt);
+      if (url.empty()) { c.settled = true; return c; }    // asked in every way there is: the album name stays
+      c.from = text::urlHost(url);
+      c.http = webCover(h, url);
+      if (c.http < 0) return c;             // not reached: later again
+    }
+    if (c.http == 200) {
+      covers::start(coming.name);
+      c.decode = art::drawJpeg(httpRead, &h, coverRow, nullptr, ui::ART_X, ui::ART_Y, ui::ART_SIZE);
+      if (c.decode == 0) covers::finish();
+    }
+    if (!web) { c.settled = c.http == 200 && (c.decode == 0 || c.decode == 7 || c.decode == 8); return c; }
+    if (c.decode == 0) { c.settled = true; return c; }
+    if (c.http == 200 && c.decode < 3) return c;          // stopped or cut off on the way (1, 2), or no memory (-1)
+    h.finish();                             // refused, or in a form that cannot be drawn: ask another way
+  }
+}
+
+// The plain square a screen starts with, over a cover that is not of this album.
+static void wipeCover(int epoch) {
+  uint16_t row[ui::ART_SIZE];
+  for (uint16_t& p : row) p = gfx::SURFACE;
+  for (int y = 0; y < ui::ART_SIZE; y++)
+    if (!board::pushArt(epoch, ui::ART_X, ui::ART_Y + y, ui::ART_SIZE, 1, row)) return;
+}
+
+// Brings the cover on the screen up to date: from those kept, or else from the network. With that
+// done it gets in the others that are to be kept, one at a time.
+static void tendCovers(const std::string& speaker) {
+  static int tries = 0, triedEpoch = -1;    // of this track's cover
+  static uint32_t again = 0;                // when to ask for it once more
+  static std::string tried;
+  static std::string missing;               // the same for one of the others
+  static int missed = 0;
+  static uint32_t missingAgain = 0;
+  auto givenUp = [](const std::string& name) {
+    for (const std::string& h : hopeless)
+      if (h == name) return true;
+    return false;
+  };
+  makePlan();
+  if (!coverShown()) {
+    sonos::Track t;
+    { Guard g; t = state.track; }
+    std::string name = coverName(t);
+    int epoch = ui::artEpoch();
+    if (name.empty()) {
+      if (epoch == drawnEpoch) wipeCover(epoch);          // a new screen starts plain
+      drawnEpoch = epoch;
+      drawnName = name;
+      return;
+    }
+    if (name != tried || epoch != triedEpoch) { tried = name; triedEpoch = epoch; tries = 0; }
+    if (tries && (int32_t)(millis() - again) < 0) return;
+    uint32_t began = millis();
+    Cover c = fetchCover(speaker, t, false, epoch);
+    int took = (int)(millis() - began);
+    bool turned = coming.ahead;             // another track plays by now
+    LOG("[art] %s: http %d, decode %d, %d ms, try %d%s\n", c.from.c_str(), c.http, c.decode, took, tries + 1,
+        coming.dropped ? ", dropped" : turned ? ", kept" : c.settled ? "" : ", again later");
+    if (turned || coming.dropped) return;   // go on with what it made room for
+    { Guard g; state.coverFrom = c.from; state.coverHttp = c.http; state.coverDecode = c.decode; state.coverMs = took; }
+    // Not drawn, but another try may do it: the speaker can be slow with a new cover, and a
+    // connection can drop. Ask again, soon at first, then less often.
+    if (c.settled || ++tries >= 10) {
+      if (c.decode != 0) wipeCover(epoch);
+      drawnEpoch = epoch;
+      drawnName = name;
+      tries = 0;
+    } else {
+      again = millis() + (tries < 6 ? 250u << tries : 15000u);
+    }
+    return;
+  }
+
+  if (!covers::room() || fillQueue(speaker) || (missed && (int32_t)(millis() - missingAgain) < 0)) return;
+  for (const sonos::Track* p : plan) {
+    std::string name = coverName(*p);
+    if (name == drawnName || covers::have(name) || givenUp(name)) continue;
+    if (name != missing) { missing = name; missed = 0; }
+    sonos::Track t = *p;                    // the plan can change while it loads
+    uint32_t began = millis();
+    Cover c = fetchCover(speaker, t, true, 0);
+    if (c.decode == 0) missed = 0;
+    else if (!coming.dropped) {
+      missingAgain = millis() + 1500;
+      if (c.settled || ++missed >= 3) { hopeless.push_back(name); missed = 0; }
+    }
+    int ready = 0;
+    for (const sonos::Track* q : plan) ready += covers::have(coverName(*q));
+    LOG("[art] ahead, %s: http %d, decode %d, %d ms%s; %d of %d ready\n", c.from.c_str(), c.http, c.decode, (int)(millis() - began),
+        coming.dropped ? ", dropped" : "", ready, (int)plan.size());
+    return;
+  }
+}
+
+static TaskHandle_t netHandle;
+
 static void netTask(void*) {
-  uint32_t lastRooms = 0, lastPoll = 0;
-  int failures = 0, drawnEpoch = -1, artTries = 0, triedEpoch = -1;
-  uint32_t artNext = 0;                     // when to ask for the cover again
+  uint32_t lastRooms = 0, lastPoll = 0, lastGroup = 0, quickUntil = 0;
+  uint32_t roomsEvery = 5000;
+  std::string groupId, groupOf;             // the group the room was in when it was last asked
+  std::string askedRoom;                    // the room the last answer was about
+  int failures = 0;
   bool forceRooms = true, roomsOk = false;
-  std::string drawnKey, artTried;
+  if (covers::begin(ui::ART_SIZE)) LOG("[art] room for %d covers\n", covers::room());
   for (;;) {
     if (updater::active()) { delay(250); continue; }        // leave the memory and the radio to the update
     bool up;
-    { Guard g; up = state.wifiUp; }
+    std::string me;
+    { Guard g; up = state.wifiUp; me = state.ip; }
     if (!up) { delay(250); forceRooms = true; continue; }
 
-    if (forceRooms || millis() - lastRooms > (roomsOk ? 60000u : 5000u)) {     // soon again after a miss
-      roomsOk = refreshRooms();
+    // The list of rooms is long (20 KB in a large home), so it is not asked for often. In between
+    // the room's speaker says whether its group changed. After a miss soon again, then less often.
+    if (heard.regrouped) {
+      heard.regrouped = false;
+      if (millis() - lastRooms > 5000) forceRooms = true;
+    }
+    if (forceRooms || millis() - lastRooms > roomsEvery) {
+      bool ok = refreshRooms();
+      roomsEvery = ok ? 600000 : roomsOk ? 5000 : roomsEvery < 30000 ? roomsEvery * 2 : 30000;
+      roomsOk = ok;
       lastRooms = millis();
       forceRooms = false;
+      groupOf.clear();
     }
 
     std::vector<app::Cmd> cmds;
     { Guard g; cmds.swap(state.commands); }
     sonos::Room room;
     bool hasRoom = currentRoom(room);
+    if (hasRoom && room.uuid != askedRoom) {                // another one: ask at once
+      askedRoom = room.uuid;
+      heard.queue.clear();
+      heard.played.clear();
+      heard.next = sonos::Track();
+      heard.changed = true;
+      heard.checkAt = millis() | 1;
+    }
     for (const app::Cmd& c : cmds) {
       if (c.type == app::CMD_REFRESH_ROOMS) forceRooms = true;
       else if (c.type == app::CMD_PLAY_LINK) playLink(c.arg);
       else if (c.type == app::CMD_TRANSPORT && hasRoom) sonos::command(room.coordinatorIp, c.arg.c_str());
     }
-    if (!cmds.empty()) delay(250);          // let the speaker settle before asking what it is doing
 
-    // Every second while music plays, so the time on the screen moves. Less often when nothing
-    // plays, and while a phone is linked over Bluetooth, which needs the radio too.
-    bool busy;
-    { Guard g; busy = state.transport == 1 || state.transport == 3 || state.loadingUntil; }
-    uint32_t pollEvery = ble::connected() ? 3000 : busy ? 1000 : 2000;
-    if (hasRoom && (millis() - lastPoll >= pollEvery || !cmds.empty())) {
+    // The speaker says by itself what changes. As long as that works it is asked only now and then,
+    // which leaves the radio free for covers. Where it does not, it is asked every second.
+    bool told = false;
+    if (hasRoom) {
+      told = sonos::keepEvents(room.coordinatorIp, me);
+      readEvents();
+      if (heard.missedAt && millis() - heard.missedAt > 2500) {
+        LOG("[events] a change came without one\n");
+        heard.missedAt = 0;
+        sonos::dropEvents();
+        told = false;
+      }
+    }
+    if (!cmds.empty()) {
+      if (told) heard.checkAt = (millis() + 700) | 1;
+      else {
+        delay(250);                         // let the speaker settle before asking what it is doing
+        quickUntil = millis() + 4000;
+      }
+    }
+    if (hasRoom && roomsOk && (room.uuid != groupOf || millis() - lastGroup > 60000)) {
+      std::string id;
+      lastGroup = millis();
+      if (sonos::group(room.ip, id)) {
+        if (room.uuid == groupOf && id != groupId) forceRooms = true;
+        groupOf = room.uuid;
+        groupId = id;
+      }
+    }
+
+    // While events come, every five seconds, to stay right about the place in the track; sooner when
+    // it should have ended. Without them every second while music plays, and more often when a new
+    // track is due: after a command, and in the last two seconds of the one that plays. Less often
+    // when nothing plays, while a phone is linked over Bluetooth, which needs the radio too, and
+    // when the speaker does not answer.
+    bool busy, soon, over;
+    {
+      Guard g;
+      busy = state.transport == 1 || state.transport == 3 || state.loadingUntil;
+      int left = state.track.duration - positionNow(millis());
+      over = state.transport == 1 && state.track.duration > 0 && left <= 0;
+      soon = (int32_t)(quickUntil - millis()) > 0 ||
+             (state.transport == 1 && state.track.duration > 0 && left <= 2 && millis() - state.trackAt < 4000);
+    }
+    uint32_t pollEvery;
+    if (failures) pollEvery = 1000u << (failures < 3 ? failures - 1 : 2);
+    else if (told) pollEvery = over ? 1000 : busy ? 5000 : 10000;
+    else if (soon) pollEvery = 350;
+    else pollEvery = ble::connected() ? 1500 : busy ? 1000 : 2000;
+    if (hasRoom && (millis() - lastPoll >= pollEvery || due(heard.checkAt) || (!told && !cmds.empty()))) {
       lastPoll = millis();
+      heard.checkAt = 0;
       sonos::Track track;
-      int t = sonos::status(room.coordinatorIp, track);
+      int t = sonos::status(room.coordinatorIp, track, !cmds.empty());
       if (t >= 0) {
         failures = 0;
+        heard.lastAnswer = millis();
+        if (track.follows) heard.regrouped = true;          // another speaker leads now
         Guard g;
+        // The speaker counts whole seconds. One less than the screen shows is the same moment.
+        bool same = t == 1 && state.transport == 1 && track.title == state.track.title && track.number == state.track.number;
+        if (same && positionNow(heard.lastAnswer) == track.position + 1) track.position++;
+        if (told && !heard.missedAt && (track.title != state.track.title || t != state.transport)) heard.missedAt = heard.lastAnswer | 1;
         state.transport = t;
         state.track = track;
+        state.trackAt = heard.lastAnswer;
         state.trackValid = !track.title.empty();
-        if (t == 1) {
-          state.loadingUntil = 0;
-          if (state.messageTag == "Card" && state.messageOk) state.messageUntil = 0;   // "Starting." has done its job
-        }
-      } else if (++failures >= 3) {
-        failures = 0;
-        forceRooms = true;                // the speaker may have a new address or a new group
-        Guard g;
-        state.trackValid = false;
+        if (t == 1) musicPlays();
+      } else {
+        if (++failures % 3 == 0) forceRooms = true;       // the speaker may have a new address or a new group
+        // A bad moment on the radio is no reason to clear the screen and load the cover again.
+        if (millis() - heard.lastAnswer > 30000) { Guard g; state.trackValid = false; }
       }
     }
 
-    // album cover
-    if (hasRoom && app::uiScreen.load() == ui::PLAYING) {
-      std::string path, key;
-      { Guard g; path = state.track.artPath; key = state.track.album.empty() ? path : state.track.album + "|" + state.track.artist; }
-      int epoch = ui::artEpoch();
-      if (path != artTried || epoch != triedEpoch) { artTried = path; triedEpoch = epoch; artTries = 0; }
-      if (!path.empty() && (epoch != drawnEpoch || key != drawnKey) && (artTries == 0 || (int32_t)(millis() - artNext) >= 0)) {
-        uint32_t began = millis();
-        Http h;
-        int status = h.request(room.coordinatorIp, 1400, "GET", path, "", "", 5000), rc = -9;
-        if (status == 200) rc = art::drawJpeg(httpRead, &h, artPush, &epoch, ui::ART_X, ui::ART_Y, ui::ART_SIZE);
-        LOG("[art] http %d, decode %d, %u ms, try %d\n", status, rc, (unsigned)(millis() - began), artTries + 1);
-        // The first time, the speaker has to get the cover from the music service itself, and can
-        // be too slow or say it has none. Ask again: soon at first, then less often. Not for a
-        // kind of JPEG that cannot be drawn (7, 8); then the album name stays.
-        bool drawn = status == 200 && rc == 0, hopeless = status == 200 && (rc == 7 || rc == 8);
-        if (drawn || hopeless || ++artTries >= 10) {
-          drawnEpoch = epoch;
-          drawnKey = key;
-          artTries = 0;
-        } else {
-          artNext = millis() + (artTries < 6 ? 250u << artTries : 15000u);
-        }
-      }
-    }
-    delay(40);
+    if (hasRoom && app::uiScreen.load() == ui::PLAYING) tendCovers(room.coordinatorIp);
+    delay(15);
   }
 }
 
@@ -418,7 +821,7 @@ static void buildModel(ui::Model& m) {
   if (m.updatePercent >= 0) m.screen = ui::UPDATE;
   else if (!m.pairCode.empty()) m.screen = ui::PAIR;
   else if (s.apMode) m.screen = ui::SETUP;
-  else if (!s.wifiUp) m.screen = ui::BOOT;
+  else if (!s.wifiUp && (!s.wifiLostAt || now - s.wifiLostAt > 10000)) m.screen = ui::BOOT;     // back within seconds: the music stays on the screen
   else if (msg) m.screen = ui::MESSAGE;
   else if (s.writeArmed) m.screen = ui::WRITE;
   else if (roomsOpen) m.screen = ui::ROOMS;
@@ -438,14 +841,18 @@ static void buildModel(ui::Model& m) {
   m.title = s.track.title;
   m.artist = s.track.artist;
   m.album = s.track.album;
-  m.position = s.track.position;
+  m.position = positionNow(now);
   m.duration = s.track.duration;
   m.transport = loading ? ui::LOADING : s.transport == 1 ? ui::RUNNING : s.transport == 2 ? ui::PAUSED : s.transport == 3 ? ui::LOADING : ui::STOPPED;
   m.rooms.clear();
   m.roomSelected = -1;
-  for (size_t i = 0; i < s.rooms.size(); i++) {
-    m.rooms.push_back(s.rooms[i].name);
-    if (s.rooms[i].uuid == s.roomUuid) m.roomSelected = (int)i;
+  // This runs a hundred times a second: the list is copied only for the screen that shows it.
+  if (m.screen == ui::ROOMS) {
+    m.rooms.reserve(s.rooms.size());
+    for (size_t i = 0; i < s.rooms.size(); i++) {
+      m.rooms.push_back(s.rooms[i].name);
+      if (s.rooms[i].uuid == s.roomUuid) m.roomSelected = (int)i;
+    }
   }
   m.writeWhat = s.writeWhat;
   m.messageOk = s.messageOk;
@@ -466,7 +873,7 @@ static void handle(const ui::Event& e) {
   switch (e.action) {
     case ui::A_TOGGLE: {
       bool playing;
-      { Guard g; playing = state.transport == 1; state.transport = playing ? 2 : 1; }   // shown at once, the next poll confirms
+      { Guard g; playing = state.transport == 1; setTransport(playing ? 2 : 1, millis()); }   // shown at once, the next poll confirms
       app::push(app::CMD_TRANSPORT, playing ? "Pause" : "Play");
       break;
     }
@@ -530,7 +937,7 @@ void setup() {
   }
   app::webBegin();
   ble::begin();
-  xTaskCreatePinnedToCore(netTask, "net", 9 * 1024, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(netTask, "net", 12 * 1024, nullptr, 1, &netHandle, 0);
   xTaskCreatePinnedToCore(nfcTask, "nfc", 4608, nullptr, 1, nullptr, 1);
 }
 
@@ -538,6 +945,7 @@ void loop() {
   static uint32_t bootAt = millis();
   static bool mdnsOn = false;
   uint32_t now = millis();
+  radio::steady(ble::connected());
 
   static bool confirmed = false;              // up and drawing for 15 s: this version works
   if (!confirmed && now > 15000) { confirmed = true; updater::confirmRunning(); }
@@ -551,6 +959,7 @@ void loop() {
     known = !state.ssid.empty();
     if (connected != state.wifiUp) {
       state.wifiUp = connected;
+      if (!connected) state.wifiLostAt = now ? now : 1;
       state.ip = connected ? WiFi.localIP().toString().c_str() : "";
       LOG("[wifi] %s %s\n", connected ? "joined, address" : "lost", state.ip.c_str());
     }
@@ -575,9 +984,10 @@ void loop() {
   static uint32_t lastHealth = 0;
   if (now - lastHealth >= 15000) {
     lastHealth = now;
-    LOG("[health] memory %u free, %u at worst, %u in one piece; wifi %d dBm on channel %d; bluetooth %s\n",
-        (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(), (unsigned)ESP.getMaxAllocHeap(),
-        connected ? (int)WiFi.RSSI() : 0, (int)WiFi.channel(), ble::connected() ? "linked" : "waiting");
+    LOG("[health] memory %u free, %u at worst, %u in one piece, %u of the network's stack; wifi %d dBm on channel %d, power %+d; bluetooth %s\n",
+        (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT), (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT),
+        (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT), (unsigned)uxTaskGetStackHighWaterMark(netHandle),
+        connected ? (int)WiFi.RSSI() : 0, (int)WiFi.channel(), radio::correction(), ble::connected() ? "linked" : "waiting");
   }
 
   // one missed reading does not count as lifting the finger

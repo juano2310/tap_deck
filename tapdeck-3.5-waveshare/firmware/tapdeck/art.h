@@ -1,5 +1,5 @@
 // Album art: decodes a baseline JPEG straight off the network and draws it scaled to a
-// square on the LCD, a row at a time. Uses about 25 KB of RAM while it runs.
+// square on the LCD, a row at a time. Uses up to 20 KB of RAM while it runs, in pieces of 4 KB or less.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>

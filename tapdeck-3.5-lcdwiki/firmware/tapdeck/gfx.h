@@ -63,6 +63,8 @@ std::string upper(const char* utf8);
 class Strip {
  public:
   static constexpr int MAX_PIXELS = W * 100;
+  static constexpr int BAND_PIXELS = MAX_PIXELS;  // all of it is in memory at once: there is room
+  static constexpr int MAX_OPS = 14;                 // things drawn into one strip
   Strip(int x, int y, int w, int h, Color bg);
   void fill(int x, int y, int w, int h, Color c);          // screen coordinates
   void rule(int y, Color c = LINE) { fill(x0_, y, w_, 1, c); }
@@ -73,7 +75,13 @@ class Strip {
   void push();
 
  private:
+  void drawFill(int x, int y, int w, int h, Color c);
+  int drawText(const Font& f, int x, int baseline, const char* utf8, Color c, int maxWidth, int tracking);
+  void drawDot(int cx, int cy, int diameter, Color c);
   int x0_, y0_, w_, h_;
+  int bandY_ = 0, bandH_ = 0;   // the part that is in memory now
+  int count_ = 0;
+  Color bg_ = BG;
 };
 
 // Fills a region with one colour, in strips.

@@ -12,6 +12,14 @@ bool xmlTag(const std::string& xml, const char* tag, std::string& out, size_t fr
 // Value of name="..." inside one tag's text.
 bool xmlAttr(const std::string& tagText, const char* name, std::string& out);
 int hmsToSeconds(const std::string& hms);   // "0:03:27" -> 207, -1 if not a time
+// An address taken apart: "https://host:8443/a/b?c" -> secure, "host", 8443, "/a/b?c".
+struct Url {
+  bool secure = false;
+  std::string host;
+  uint16_t port = 80;
+  std::string path;
+};
+bool splitUrl(const std::string& url, Url& out);   // false when it is not an http:// or https:// address
 std::string urlHost(const std::string& url); // "http://192.168.1.20:1400/xml/x.xml" -> "192.168.1.20"
 
 }  // namespace text
