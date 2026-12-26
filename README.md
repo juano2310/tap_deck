@@ -1,6 +1,10 @@
-<img src="assets/logo/png/tapdeck_icon.png" width="88" alt="Tap Deck logo: a ring with waves on both sides">
-
-# Tap Deck
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/tapdeck_mark_small.svg">
+    <img src="assets/logo/tapdeck_mark_small_ink.svg" height="28" align="absmiddle" alt="">
+  </picture>
+  Tap Deck
+</h1>
 
 Tap an NFC card and the album starts on Sonos. Leave the card on the ledge while it plays. The
 screen shows the cover, the song, the artist and the album, with Previous, Pause or Play, and Next.
@@ -36,10 +40,12 @@ the tap zone of each face plate.
 | `assets/logo/tapdeck_mark.svg` | The mark in the light ink, for dark grounds |
 | `assets/logo/tapdeck_mark_ink.svg` | The mark in the dark ink, for light grounds |
 | `assets/logo/tapdeck_mark_small.svg` | The mark with two waves and a heavier line, for sizes under 60 px wide |
+| `assets/logo/tapdeck_mark_small_ink.svg` | The same in the dark ink |
 | `assets/logo/tapdeck_icon.svg` | The app icon: the sign in white at 62% of the width of a black tile |
 | `assets/logo/png/` | The same as PNG. `tapdeck_mark.png` is 200 px wide, with `2.0x` and `3.0x` copies |
 
-- The mark stands alone. It is not set beside the name.
+- The mark stands alone, on no tile. In the app, on the case and on the site it is not set beside the name;
+  the one place it is, is the title of this page.
 - Two inks only: #F2F1EC on dark, #0A0A09 on light. No other colours, tilt or outline.
 - Keep a quarter of its width free around it, and do not show it under 20 px wide.
 - On the case it is printed in the tap zone, with a lighter line.

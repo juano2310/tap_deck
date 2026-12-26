@@ -4,7 +4,7 @@
 
 This file is the one place the drawing is defined. It writes
   assets/logo/tapdeck_mark.svg, tapdeck_mark_ink.svg      the mark, light for dark grounds and dark for light ones
-  assets/logo/tapdeck_mark_small.svg                      the mark with two waves, for signs under 60 px wide
+  assets/logo/tapdeck_mark_small.svg, ..._small_ink.svg   the mark with two waves, for signs under 60 px wide, in both inks
   assets/logo/tapdeck_icon.svg                            the app icon
   assets/logo/png/                                        the same as PNG, and sheet.png, an overview
   app/tool/icons/                                         launcher icons, copied in by app/tool/setup_platforms.dart
@@ -117,6 +117,7 @@ def write_all():
     _write(out("tapdeck_mark.svg"), mark_svg(INK))
     _write(out("tapdeck_mark_ink.svg"), mark_svg(GROUND))
     _write(out("tapdeck_mark_small.svg"), mark_svg(INK, small=True))
+    _write(out("tapdeck_mark_small_ink.svg"), mark_svg(GROUND, small=True))
     _write(out("tapdeck_icon.svg"), icon_svg())
     for scale, folder in ((1, ""), (2, "2.0x"), (3, "3.0x")):       # 200 px wide, with copies for sharp screens
         _write(out("png", folder, "tapdeck_mark.png"), _png(mark_svg(INK), 200 * scale, round(200 * scale * mark_box()[1] / mark_box()[0])))
