@@ -205,11 +205,45 @@ class FoxPage extends StatelessWidget {
   }
 }
 
-/// Numbered list row: "01  Sub-GHz                →".
+/// A small album cover, for a list. A plain square while there is none.
+class CoverThumb extends StatelessWidget {
+  const CoverThumb(this.url, {super.key});
+
+  final String url;
+
+  static const double size = 56;
+
+  /// The address of a small version, where the host has one: Apple and Deezer write the
+  /// size into it. The large one is for printing.
+  static String small(String url) => url
+      .replaceFirst('1200x1200bb', '200x200bb')
+      .replaceFirst(RegExp(r'/1000x1000-'), '/250x250-');
+
+  @override
+  Widget build(BuildContext context) {
+    const Widget blank = ColoredBox(color: FoxColors.surface);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: url.isEmpty
+          ? blank
+          : Image.network(
+              small(url),
+              fit: BoxFit.cover,
+              excludeFromSemantics: true,
+              errorBuilder: (BuildContext context, Object error, StackTrace? stack) => blank,
+            ),
+    );
+  }
+}
+
+/// Numbered list row: "01  Sub-GHz                →". With [lead], that stands in place
+/// of the number.
 class IndexRow extends StatelessWidget {
   const IndexRow({
     super.key,
-    required this.index,
+    this.index = 0,
+    this.lead,
     required this.title,
     this.detail,
     this.trailing = '→',
@@ -218,6 +252,7 @@ class IndexRow extends StatelessWidget {
   });
 
   final int index;
+  final Widget? lead;
   final String title;
   final String? detail;
   final String trailing;
@@ -229,16 +264,19 @@ class IndexRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String? sub = detail;
+    final Widget? picture = lead;
     final Color mark = onTap == null ? FoxColors.faint : (selected ? FoxColors.text : FoxColors.muted);
     return InkWell(
       onTap: onTap,
       child: Container(
         color: selected ? FoxColors.surface : null,
-        padding: const EdgeInsets.symmetric(horizontal: FoxSpace.page, vertical: FoxSpace.rowV),
+        padding: EdgeInsets.symmetric(horizontal: FoxSpace.page, vertical: picture == null ? FoxSpace.rowV : 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: <Widget>[
-            SizedBox(width: 44, child: FoxLabel(index.toString().padLeft(2, '0'))),
+            if (picture == null) SizedBox(width: 44, child: FoxLabel(index.toString().padLeft(2, '0'))),
+            if (picture != null) picture,
+            if (picture != null) const SizedBox(width: 18),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -253,6 +291,44 @@ class IndexRow extends StatelessWidget {
             Text(trailing, style: FoxText.row.copyWith(color: mark)),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A choice of one out of a few words. The chosen one is bright, with a rule under it.
+class FoxChoice<T> extends StatelessWidget {
+  const FoxChoice({super.key, required this.options, required this.value, required this.onChanged});
+
+  final Map<T, String> options;
+  final T value;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: FoxSpace.page - 4),
+      child: Wrap(
+        spacing: 12,
+        children: <Widget>[
+          for (final MapEntry<T, String> option in options.entries)
+            Semantics(
+              button: true,
+              selected: option.key == value,
+              child: InkWell(
+                onTap: option.key == value ? null : () => onChanged(option.key),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(4, 17, 4, 15),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: option.key == value ? FoxColors.text : Colors.transparent, width: 1),
+                    ),
+                  ),
+                  child: FoxLabel(option.value, color: option.key == value ? FoxColors.text : FoxColors.muted),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -345,6 +421,7 @@ class FoxField extends StatelessWidget {
     this.obscure = false,
     this.maxLines = 1,
     this.small = false,
+    this.action,
     this.onSubmitted,
     this.onChanged,
   });
@@ -354,6 +431,9 @@ class FoxField extends StatelessWidget {
   final bool obscure;
   final int? maxLines;
   final bool small;
+
+  /// The key at the lower right of the keyboard. Null: the usual one.
+  final TextInputAction? action;
   final ValueChanged<String>? onSubmitted;
   final ValueChanged<String>? onChanged;
 
@@ -369,6 +449,7 @@ class FoxField extends StatelessWidget {
       style: style,
       cursorColor: FoxColors.text,
       cursorWidth: 1,
+      textInputAction: action,
       onSubmitted: onSubmitted,
       onChanged: onChanged,
       decoration: InputDecoration(

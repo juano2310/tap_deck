@@ -135,12 +135,13 @@ void main() {
     expect(selected(tester, 'Night Ferry'), isFalse);
   });
 
-  testWidgets('the background goes from black to white to clear', (WidgetTester tester) async {
+  testWidgets('a card starts white, and the background goes on to clear and black', (WidgetTester tester) async {
     final AppController controller = twoCards();
     await show(tester, tablet, controller);
     await tester.tap(find.text('Paper Rivers'));
     await tester.pumpAndSettle();
-    for (final String next in <String>['White', 'Clear', 'Black']) {
+    expect(find.text('White'), findsOneWidget);
+    for (final String next in <String>['Clear', 'Black', 'White']) {
       await tester.tap(find.text('Background'));
       await tester.pumpAndSettle();
       expect(find.text(next), findsOneWidget);

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../model/album.dart';
 import '../theme/fox_theme.dart';
+import 'card_about.dart';
 import 'card_layout.dart';
 
 enum CardSide { front, back }
@@ -116,6 +117,36 @@ void paintCard(Canvas canvas, Size size, CardArt art, CardSide side) {
     canvas.drawRect(Rect.fromLTRB(x0 * k, (y - CardLayout.rule / 2) * k, x1 * k, (y + CardLayout.rule / 2) * k), fill);
   }
 
+  const double m = CardLayout.margin;
+  const double textWidth = CardLayout.width - 2 * m;
+
+  /// The top of the back: a label on the left, a figure on the right, a rule below.
+  void head(String label, String figure) {
+    _draw(canvas, _layout(label, mono(CardLayout.labelSize)), m * k, CardLayout.headBaseline * k);
+    if (figure.isNotEmpty) {
+      _draw(
+        canvas,
+        _layout(figure, mono(CardLayout.labelSize)),
+        (CardLayout.width - m + CardLayout.labelTracking) * k,
+        CardLayout.headBaseline * k,
+        right: true,
+      );
+    }
+    rule(CardLayout.listTop);
+  }
+
+  /// The foot of the back: a rule, and what the card is.
+  void foot() {
+    rule(CardLayout.footRule);
+    final String legend = album.artist.isEmpty ? album.title : '${album.title} / ${album.artist}';
+    _draw(
+      canvas,
+      _layout(legend.toUpperCase(), mono(CardLayout.labelSize), maxWidth: textWidth * k),
+      m * k,
+      CardLayout.footBaseline * k,
+    );
+  }
+
   canvas.save();
   canvas.clipRect(Offset.zero & size);
   final Color? ground = ink.ground;
@@ -123,9 +154,6 @@ void paintCard(Canvas canvas, Size size, CardArt art, CardSide side) {
     fill.color = ground;
     canvas.drawRect(Offset.zero & size, fill);
   }
-
-  const double m = CardLayout.margin;
-  const double textWidth = CardLayout.width - 2 * m;
 
   if (side == CardSide.front) {
     // Cover: a square across the full width, cropped from the centre.
@@ -189,19 +217,55 @@ void paintCard(Canvas canvas, Size size, CardArt art, CardSide side) {
       CardLayout.footBaseline * k,
       right: true,
     );
-  } else {
-    final List<Track> tracks = album.tracks;
-    _draw(canvas, _layout('TRACKS', mono(CardLayout.labelSize)), m * k, CardLayout.headBaseline * k);
-    if (album.totalSeconds > 0) {
+  } else if (isDescribed(album)) {
+    final int count = album.tracks.length;
+    head('ABOUT', count > 0 ? '$count TRACKS' : '');
+    final TextPainter about = _layout(
+      describe(album),
+      sans(CardLayout.aboutSize).copyWith(height: CardLayout.aboutLine / CardLayout.aboutSize),
+      maxWidth: textWidth * k,
+      maxLines: CardLayout.aboutLines,
+    );
+    double y = CardLayout.aboutFirstBaseline;
+    _draw(canvas, about, m * k, y * k);
+    y += CardLayout.aboutLine * (about.computeLineMetrics().length - 1);
+
+    final List<Track> songs = highlights(album, CardLayout.aboutSongs);
+    if (songs.isNotEmpty) {
+      // The artist is named where it is not the one on the front.
+      final bool named = songs.any((Track t) => t.artist.isNotEmpty && t.artist != album.artist);
+      y += CardLayout.aboutGap;
       _draw(
         canvas,
-        _layout(formatDuration(album.totalSeconds), mono(CardLayout.labelSize)),
-        (CardLayout.width - m + CardLayout.labelTracking) * k,
-        CardLayout.headBaseline * k,
-        right: true,
+        _layout(
+          songs.length == count ? 'Songs:' : 'Includes songs like:',
+          sans(CardLayout.aboutSize, color: ink.muted),
+        ),
+        m * k,
+        y * k,
       );
+      y += CardLayout.songGap;
+      for (final Track song in songs) {
+        // A long description leaves room for fewer songs.
+        if (y + (named ? CardLayout.songArtistLine : 0) > CardLayout.footRule - 2.4) {
+          break;
+        }
+        _draw(canvas, _layout(song.title, sans(CardLayout.aboutSize), maxWidth: textWidth * k), m * k, y * k);
+        if (named) {
+          _draw(
+            canvas,
+            _layout(song.artist, sans(CardLayout.songArtistSize, color: ink.muted), maxWidth: textWidth * k),
+            m * k,
+            (y + CardLayout.songArtistLine) * k,
+          );
+        }
+        y += named ? CardLayout.songPitchWithArtist : CardLayout.songPitch;
+      }
     }
-    rule(CardLayout.listTop);
+    foot();
+  } else {
+    final List<Track> tracks = album.tracks;
+    head('TRACKS', album.totalSeconds > 0 ? formatDuration(album.totalSeconds) : '');
 
     const double top = CardLayout.listTop;
     const double bottom = CardLayout.footRule;
@@ -249,14 +313,7 @@ void paintCard(Canvas canvas, Size size, CardArt art, CardSide side) {
       }
     }
 
-    rule(CardLayout.footRule);
-    final String legend = album.artist.isEmpty ? album.title : '${album.title} / ${album.artist}';
-    _draw(
-      canvas,
-      _layout(legend.toUpperCase(), mono(CardLayout.labelSize), maxWidth: textWidth * k),
-      m * k,
-      CardLayout.footBaseline * k,
-    );
+    foot();
   }
   canvas.restore();
 }

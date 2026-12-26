@@ -222,9 +222,10 @@ static bool artPush(void* ctx, int x, int y, int w, int h, const uint16_t* px) {
 
 static void netTask(void*) {
   uint32_t lastRooms = 0, lastPoll = 0;
-  int failures = 0, drawnEpoch = -1;
+  int failures = 0, drawnEpoch = -1, artTries = 0, triedEpoch = -1;
+  uint32_t artNext = 0;                     // when to ask for the cover again
   bool forceRooms = true, roomsOk = false;
-  std::string drawnKey;
+  std::string drawnKey, artTried;
   for (;;) {
     if (updater::active()) { delay(250); continue; }        // leave the memory and the radio to the update
     bool up;
@@ -280,13 +281,24 @@ static void netTask(void*) {
       std::string path, key;
       { Guard g; path = state.track.artPath; key = state.track.album.empty() ? path : state.track.album + "|" + state.track.artist; }
       int epoch = ui::artEpoch();
-      if (!path.empty() && (epoch != drawnEpoch || key != drawnKey)) {
+      if (path != artTried || epoch != triedEpoch) { artTried = path; triedEpoch = epoch; artTries = 0; }
+      if (!path.empty() && (epoch != drawnEpoch || key != drawnKey) && (artTries == 0 || (int32_t)(millis() - artNext) >= 0)) {
+        uint32_t began = millis();
         Http h;
         int status = h.request(room.coordinatorIp, 1400, "GET", path, "", "", 5000), rc = -9;
         if (status == 200) rc = art::drawJpeg(httpRead, &h, artPush, &epoch, ui::ART_X, ui::ART_Y, ui::ART_SIZE);
-        LOG("[art] http %d, decode %d\n", status, rc);
-        drawnEpoch = epoch;               // a cover that could not be decoded leaves the album name in place
-        drawnKey = key;
+        LOG("[art] http %d, decode %d, %u ms, try %d\n", status, rc, (unsigned)(millis() - began), artTries + 1);
+        // The first time, the speaker has to get the cover from the music service itself, and can
+        // be too slow or say it has none. Ask again: soon at first, then less often. Not for a
+        // kind of JPEG that cannot be drawn (7, 8); then the album name stays.
+        bool drawn = status == 200 && rc == 0, hopeless = status == 200 && (rc == 7 || rc == 8);
+        if (drawn || hopeless || ++artTries >= 10) {
+          drawnEpoch = epoch;
+          drawnKey = key;
+          artTries = 0;
+        } else {
+          artNext = millis() + (artTries < 6 ? 250u << artTries : 15000u);
+        }
       }
     }
     delay(40);

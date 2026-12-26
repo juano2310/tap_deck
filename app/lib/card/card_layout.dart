@@ -32,6 +32,25 @@ class CardLayout {
   static const int twoColumnsAbove = 24;
   static const double columnGap = 3.0;
 
+  /// The most songs of an album that are printed as a list, in two columns. With more the type gets too
+  /// small to read, and the back has a description and a few of the songs instead.
+  static const int maxTracks = 40;
+
+  // Back, with a description
+  static const double aboutSize = 2.9;
+  static const double aboutLine = 4.2;
+  static const double aboutFirstBaseline = listTop + 5.4;
+  static const int aboutLines = 8;
+
+  /// From the last line of the description to "Includes songs like:", and on to the songs.
+  static const double aboutGap = 7.4;
+  static const int aboutSongs = 5;
+  static const double songGap = 6.0;
+  static const double songPitch = 5.0;
+  static const double songArtistSize = 2.3;
+  static const double songArtistLine = 3.3;
+  static const double songPitchWithArtist = 7.6;
+
   /// Print resolution of the exported files.
   static const int dpi = 600;
 }

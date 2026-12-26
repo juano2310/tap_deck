@@ -30,7 +30,15 @@ struct Job {
 
 size_t input(JDEC* jd, uint8_t* buf, size_t n) {
   Job* j = (Job*)jd->device;
-  return j->read(j->rctx, buf, n);
+  // The decoder takes fewer bytes than it asked for as the end of the file. From the network
+  // they come in pieces, so read on until it has them all.
+  size_t got = 0;
+  while (got < n) {
+    size_t r = j->read(j->rctx, buf ? buf + got : nullptr, n - got);
+    if (!r) break;
+    got += r;
+  }
+  return got;
 }
 
 void emitRow(Job* j, int ty) {

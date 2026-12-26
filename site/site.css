@@ -265,9 +265,10 @@ img, picture { display: block; max-width: 100%; }
 .skip { position: absolute; left: var(--fox-space-5); top: -100px; z-index: 20; }
 .skip:focus { top: var(--fox-space-2); }
 
-/* Site nav: stays in reach, so Connect is always at the upper right */
+/* Site nav: stays in reach, so "Design your card" is always at the upper right */
 .fox-sitenav { position: sticky; top: 0; z-index: 10; background: var(--fox-bg); }
-.fox-sitenav .fox-action { padding: 18px 0; }
+.fox-sitenav .fox-action { padding: 18px 0; white-space: nowrap; }
+@media (max-width: 359px) { .fox-sitenav { gap: var(--fox-space-3); } .fox-sitenav .fox-action { letter-spacing: 0.6px; } }
 /* The mark before the name: as tall as the capitals, and drawn in the text colour */
 .fox-wordmark { gap: 0.55em; }
 .fox-wordmark .mark { display: block; flex: none; height: 0.73em; width: auto; aspect-ratio: 25.4 / 19.544; }

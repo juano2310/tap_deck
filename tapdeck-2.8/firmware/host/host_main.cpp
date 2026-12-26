@@ -45,15 +45,22 @@ static size_t fileRead(void* ctx, uint8_t* buf, size_t n) {
   return fread(buf, 1, n, f);
 }
 
+// Like a network connection: gives the file in pieces, often fewer bytes than were asked for.
+static size_t pieceRead(void* ctx, uint8_t* buf, size_t n) {
+  static unsigned turn = 0;
+  size_t most = 1 + (turn++ * 37) % 300;
+  return fileRead(ctx, buf, n < most ? n : most);
+}
+
 static bool hostPush(void*, int x, int y, int w, int h, const uint16_t* px) {
   gfx::lcdPush(x, y, w, h, px);
   return true;
 }
 
-static int drawArt(const char* jpg) {
+static int drawArt(const char* jpg, art::ReadFn read = fileRead) {
   FILE* f = fopen(jpg, "rb");
   if (!f) return -2;
-  int rc = art::drawJpeg(fileRead, f, hostPush, nullptr, ui::ART_X, ui::ART_Y, ui::ART_SIZE);
+  int rc = art::drawJpeg(read, f, hostPush, nullptr, ui::ART_X, ui::ART_Y, ui::ART_SIZE);
   fclose(f);
   return rc;
 }
@@ -127,7 +134,7 @@ int main(int argc, char** argv) {
   }
   if (cmd == "art" && argc > 3) {
     memset(fb, 0, sizeof(fb));
-    int rc = drawArt(argv[2]);
+    int rc = drawArt(argv[2], argc > 4 ? pieceRead : fileRead);     // art <jpg> <ppm> pieces
     savePpm(argv[3]);
     printf("rc=%d\n", rc);
     return rc == 0 ? 0 : 1;
@@ -187,6 +194,6 @@ int main(int argc, char** argv) {
     shot(m, out + "/message_link.ppm");
     return 0;
   }
-  fprintf(stderr, "usage: host share <link> | ndef <uri> | topo <file> | xml <file> | art <jpg> <ppm> | ui <dir> [jpg]\n");
+  fprintf(stderr, "usage: host share <link> | ndef <uri> | topo <file> | xml <file> | art <jpg> <ppm> [pieces] | ui <dir> [jpg]\n");
   return 2;
 }

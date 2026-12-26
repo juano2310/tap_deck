@@ -38,17 +38,33 @@ enum CardGround {
 }
 
 class Track {
-  const Track({required this.title, this.seconds = 0});
+  const Track({required this.title, this.seconds = 0, this.artist = '', this.rank = 0});
 
   final String title;
 
   /// 0 when the length is not known.
   final int seconds;
 
-  Map<String, Object?> toJson() => <String, Object?>{'title': title, 'seconds': seconds};
+  /// Empty when it is not known.
+  final String artist;
+
+  /// How much the song is played on Deezer, the more the higher. 0 when it is not known.
+  final int rank;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'title': title,
+        'seconds': seconds,
+        if (artist.isNotEmpty) 'artist': artist,
+        if (rank > 0) 'rank': rank,
+      };
 
   static Track fromJson(Map<String, Object?> json) {
-    return Track(title: (json['title'] as String?) ?? '', seconds: (json['seconds'] as num?)?.toInt() ?? 0);
+    return Track(
+      title: (json['title'] as String?) ?? '',
+      seconds: (json['seconds'] as num?)?.toInt() ?? 0,
+      artist: (json['artist'] as String?) ?? '',
+      rank: (json['rank'] as num?)?.toInt() ?? 0,
+    );
   }
 }
 
@@ -62,7 +78,8 @@ class Album {
     required this.artist,
     required this.tracks,
     this.coverUrl = '',
-    this.ground = CardGround.black,
+    this.ground = CardGround.white,
+    this.about = '',
   });
 
   /// The share link written to the card.
@@ -77,18 +94,33 @@ class Album {
   final String coverUrl;
   final CardGround ground;
 
+  /// The description typed for the back of the card. Empty: one is made when the songs do
+  /// not fit (card/card_about.dart).
+  final String about;
+
   int get totalSeconds => tracks.fold<int>(0, (int sum, Track t) => sum + t.seconds);
 
-  Album copyWith({String? title, String? artist, List<Track>? tracks, String? coverUrl, CardGround? ground}) {
+  Album copyWith({
+    String? link,
+    MusicService? service,
+    String? kind,
+    String? title,
+    String? artist,
+    List<Track>? tracks,
+    String? coverUrl,
+    CardGround? ground,
+    String? about,
+  }) {
     return Album(
-      link: link,
-      service: service,
-      kind: kind,
+      link: link ?? this.link,
+      service: service ?? this.service,
+      kind: kind ?? this.kind,
       title: title ?? this.title,
       artist: artist ?? this.artist,
       tracks: tracks ?? this.tracks,
       coverUrl: coverUrl ?? this.coverUrl,
       ground: ground ?? this.ground,
+      about: about ?? this.about,
     );
   }
 
@@ -100,6 +132,7 @@ class Album {
         'artist': artist,
         'coverUrl': coverUrl,
         'ground': ground.name,
+        'about': about,
         'tracks': tracks.map((Track t) => t.toJson()).toList(),
       };
 
@@ -119,6 +152,7 @@ class Album {
         (CardGround g) => g.name == json['ground'],
         orElse: () => CardGround.black, // cards saved before there was a choice
       ),
+      about: (json['about'] as String?) ?? '',
       tracks: raw.whereType<Map<String, Object?>>().map(Track.fromJson).toList(),
     );
   }

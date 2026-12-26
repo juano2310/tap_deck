@@ -16,10 +16,14 @@ class AppController extends ChangeNotifier {
 
   static const String _cardsKey = 'cards';
   static const String _hostKey = 'deckHost';
+  static const String _serviceKey = 'service';
   static const String defaultHost = 'tapdeck.local';
 
   List<Album> cards = <Album>[];
   String host = defaultHost;
+
+  /// Where new cards play from: the last choice made.
+  MusicService service = MusicService.spotify;
 
   /// Last status the device gave, null until it has answered.
   DeckStatus? deck;
@@ -61,6 +65,8 @@ class AppController extends ChangeNotifier {
   Future<void> load() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     host = prefs.getString(_hostKey) ?? defaultHost;
+    final String? played = prefs.getString(_serviceKey);
+    service = MusicService.values.firstWhere((MusicService s) => s.name == played, orElse: () => service);
     final String? raw = prefs.getString(_cardsKey);
     if (raw != null) {
       try {
@@ -98,6 +104,12 @@ class AppController extends ChangeNotifier {
     cards.removeWhere((Album a) => a.link == album.link);
     notifyListeners();
     await _saveCards();
+  }
+
+  Future<void> setService(MusicService choice) async {
+    service = choice;
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_serviceKey, choice.name);
   }
 
   Future<void> setHost(String address) async {
