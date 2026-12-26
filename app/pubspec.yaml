@@ -1,7 +1,7 @@
 name: tap_deck
 description: Makes and programs the album cards for the Tap Deck, and sets the device up.
 publish_to: "none"
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ">=3.11.4 <4.0.0"
@@ -11,7 +11,11 @@ dependencies:
   flutter:
     sdk: flutter
   # Album lookups and the device's HTTP API.
-  http: ^1.2.0
+  http: ^1.2.2
+  # Checks firmware downloads.
+  crypto: ^3.0.3
+  # Bluetooth to the device: Wi-Fi setup and firmware updates, on phones and in the browser.
+  universal_ble: ^3.5.0
   # Saved cards and the device address.
   shared_preferences: ^2.5.3
   # Writes cards with the phone's own NFC (Android, iOS). The web build never loads it.
