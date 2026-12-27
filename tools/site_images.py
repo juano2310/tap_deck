@@ -173,7 +173,7 @@ def layer(points, mask, size, to_plane):
 
 def encode():
     for old in os.listdir(OUT):                                                # pictures of an earlier site
-        if os.path.isfile(os.path.join(OUT, old)) and old != "og.jpg" and not old.startswith(("case-back", "case-knob")):
+        if os.path.isfile(os.path.join(OUT, old)) and old != "og.jpg" and not old.startswith(("case-back", "case-knob", "game-cards")):
             os.remove(os.path.join(OUT, old))
     R = lambda n: Image.open(work("render", n)).convert("RGB")
     raw = {sh["name"]: R(sh["name"] + ".png") for sh in SHOTS}
