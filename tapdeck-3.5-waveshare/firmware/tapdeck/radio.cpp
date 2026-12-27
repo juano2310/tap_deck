@@ -25,8 +25,15 @@ static void holdPower() {
   if (&phy_set_most_tpw_disbg) phy_set_most_tpw_disbg = 1;
 }
 int radio::correction() { return chip7_sleep_params ? (int8_t)chip7_sleep_params[184] : 0; }
+int radio::calibration() {
+  if (!chip7_sleep_params) return -128;
+  int most = -128;
+  for (int i = 96; i < 120; i++) most = max(most, (int)(int8_t)chip7_sleep_params[i]);
+  return most;
+}
 #else
 static void holdPower() {}
+int radio::calibration() { return -128; }
 int radio::correction() { return 0; }
 #endif
 

@@ -6,6 +6,7 @@
 
 #include "app.h"
 #include "config.h"
+#include "radio.h"
 #include "sharelink.h"
 #include "updater.h"
 #include "zapmsg.h"
@@ -111,6 +112,7 @@ void handleStatus() {
        ",\"ms\":" + String(s.coverMs) + "},";
   o += "\"memory\":{\"free\":" + String((unsigned)ESP.getFreeHeap()) + ",\"low\":" + String((unsigned)ESP.getMinFreeHeap()) +
        ",\"block\":" + String((unsigned)ESP.getMaxAllocHeap()) + "},";
+  o += "\"radio\":{\"power\":" + String(radio::correction()) + ",\"calibration\":" + String(radio::calibration()) + "},";
   static const char* const uses[] = {"music", "games", "both"};
   o += "\"use\":\"" + String(uses[s.use]) + "\",\"mister\":{\"address\":" + js(s.mister) + ",\"connected\":" + String(s.misterSeen ? "true" : "false") + "},";
   o += "\"game\":{\"running\":" + String(s.gameOn ? "true" : "false") + ",\"title\":" + js(s.gameOn ? s.gameTitle : "") +
