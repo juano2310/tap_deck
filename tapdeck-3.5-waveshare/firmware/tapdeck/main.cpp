@@ -1106,10 +1106,10 @@ void loop() {
   static uint32_t lastHealth = 0;
   if (now - lastHealth >= 15000) {
     lastHealth = now;
-    LOG("[health] memory %u free, %u at worst, %u in one piece, %u of the network's stack, %u of the games'; wifi %d dBm on channel %d, power %+d; bluetooth %s\n",
+    LOG("[health] memory %u free, %u at worst, %u in one piece, %u of the network's stack, %u of the games'; wifi %d dBm on channel %d, power %+d, calibration %d; bluetooth %s\n",
         (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT), (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT),
         (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT), netHandle ? (unsigned)uxTaskGetStackHighWaterMark(netHandle) : 0, games::stackLeft(),
-        connected ? (int)WiFi.RSSI() : 0, (int)WiFi.channel(), radio::correction(), ble::connected() ? "linked" : "waiting");
+        connected ? (int)WiFi.RSSI() : 0, (int)WiFi.channel(), radio::correction(), radio::calibration(), ble::connected() ? "linked" : "waiting");
   }
 
   // one missed reading does not count as lifting the finger

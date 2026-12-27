@@ -314,6 +314,22 @@ sends. After two minutes the router hardly hears the board: requests take second
 the signal the board receives looks as good as ever. `radio.cpp` stops that. The `[health]` line on
 the serial port shows how far the power has moved, `power +0` when all is well.
 
+That keeps the power where it was at the start, and the start can be too low. The chip measures 24
+settings as it starts, and on some boards that fails: others measured such boards at 10 to 25 dB
+weaker than they could be. The same line, and `radio` in `http://tapdeck.local/api/status`, show the
+highest of the 24 as `calibration`: about 27 to 30 on a healthy board, 57 or more when it failed.
+
+The board this was built with (ESP32-D0WD-V3, revision 3.1) fails every time: 57 on 13 starts out of
+13, by reset and by unplugging, also with the radio's saved calibration cleared first. It works all
+the same: music, covers and touch, and 55 minutes without a restart or a lost connection. How strong
+the router hears it was not measured. If yours shows 57 and has trouble, put it nearer to the router.
+
+The firmware shows the number and does not correct it. The known way is to write the settings of a
+healthy board over the failed ones in memory. They have to come from a board of the same design, or
+it may send too strongly, and there is none to take them from. Thanks to Reinhard-M, who reported
+[the problem](https://github.com/espressif/esp-idf/issues/19621) to Espressif and told us what to
+look for.
+
 ### Updates, Bluetooth and versions
 
 See [Firmware updates](../README.md#firmware-updates).
