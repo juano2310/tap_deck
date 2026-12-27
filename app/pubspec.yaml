@@ -26,6 +26,8 @@ dependencies:
   url_launcher: ^6.3.0
   # Browser only: the catalogues of Apple and Deezer have to be loaded as scripts there.
   web: ^1.1.0
+  # Talks to Zaparoo on a MiSTer, to find games.
+  web_socket_channel: ^3.0.1
 
 dev_dependencies:
   flutter_test:

@@ -12,7 +12,7 @@ enum CardSide { front, back }
 
 /// Everything needed to draw one card.
 class CardArt {
-  const CardArt({required this.album, this.cover, this.logo});
+  const CardArt({required this.album, this.cover, this.logo, this.snap});
 
   final Album album;
 
@@ -21,6 +21,9 @@ class CardArt {
 
   /// The service's logo file, null when none is installed (its name is printed instead).
   final ui.Image? logo;
+
+  /// A game's screenshot, for the back.
+  final ui.Image? snap;
 }
 
 /// The inks of a card. On white they are the Fox One colours for a light band.
@@ -122,7 +125,7 @@ void paintCard(Canvas canvas, Size size, CardArt art, CardSide side) {
 
   /// The top of the back: a label on the left, a figure on the right, a rule below.
   void head(String label, String figure) {
-    _draw(canvas, _layout(label, mono(CardLayout.labelSize)), m * k, CardLayout.headBaseline * k);
+    _draw(canvas, _layout(label, mono(CardLayout.labelSize), maxWidth: (textWidth - 13) * k), m * k, CardLayout.headBaseline * k);
     if (figure.isNotEmpty) {
       _draw(
         canvas,
@@ -138,7 +141,7 @@ void paintCard(Canvas canvas, Size size, CardArt art, CardSide side) {
   /// The foot of the back: a rule, and what the card is.
   void foot() {
     rule(CardLayout.footRule);
-    final String legend = album.artist.isEmpty ? album.title : '${album.title} / ${album.artist}';
+    final String legend = album.artist.isEmpty || album.isGame ? album.title : '${album.title} / ${album.artist}';
     _draw(
       canvas,
       _layout(legend.toUpperCase(), mono(CardLayout.labelSize), maxWidth: textWidth * k),
@@ -162,9 +165,18 @@ void paintCard(Canvas canvas, Size size, CardArt art, CardSide side) {
     if (cover != null) {
       final double w = cover.width.toDouble();
       final double h = cover.height.toDouble();
-      final double s = w < h ? w : h;
-      final Rect src = Rect.fromLTWH((w - s) / 2, (h - s) / 2, s, s);
-      canvas.drawImageRect(cover, src, square, Paint()..filterQuality = FilterQuality.high);
+      if (album.isGame) {
+        // The picture of a game is seldom square and has its name at an edge: it is shown whole.
+        fill.color = ink.blank;
+        canvas.drawRect(square, fill);
+        final double z = size.width / (w > h ? w : h);
+        final Rect whole = Rect.fromCenter(center: square.center, width: w * z, height: h * z);
+        canvas.drawImageRect(cover, Rect.fromLTWH(0, 0, w, h), whole, Paint()..filterQuality = FilterQuality.high);
+      } else {
+        final double s = w < h ? w : h;
+        final Rect src = Rect.fromLTWH((w - s) / 2, (h - s) / 2, s, s);
+        canvas.drawImageRect(cover, src, square, Paint()..filterQuality = FilterQuality.high);
+      }
     } else {
       fill.color = ink.blank;
       canvas.drawRect(square, fill);
@@ -202,7 +214,7 @@ void paintCard(Canvas canvas, Size size, CardArt art, CardSide side) {
     } else {
       _draw(
         canvas,
-        _layout(album.service.label.toUpperCase(), mono(CardLayout.labelSize, color: ink.text)),
+        _layout(album.source.toUpperCase(), mono(CardLayout.labelSize, color: ink.text)),
         m * k,
         CardLayout.footBaseline * k,
       );
@@ -217,6 +229,60 @@ void paintCard(Canvas canvas, Size size, CardArt art, CardSide side) {
       CardLayout.footBaseline * k,
       right: true,
     );
+  } else if (album.isGame) {
+    head(album.artist.toUpperCase(), album.facts['Year'] ?? '');
+    double y = CardLayout.listTop;
+    final ui.Image? snap = art.snap;
+    if (snap != null) {
+      final double high = album.about.isEmpty ? CardLayout.snapHeightAlone : CardLayout.snapHeight;
+      fill.color = ink.blank;
+      canvas.drawRect(Rect.fromLTWH(0, y * k, size.width, high * k), fill);
+      final double w = snap.width.toDouble();
+      final double h = snap.height.toDouble();
+      final double z = (size.width / w) < (high * k / h) ? size.width / w : high * k / h;
+      canvas.drawImageRect(
+        snap,
+        Rect.fromLTWH(0, 0, w, h),
+        Rect.fromCenter(center: Offset(size.width / 2, (y + high / 2) * k), width: w * z, height: h * z),
+        Paint()..filterQuality = FilterQuality.none, // its pixels stay sharp
+      );
+      y += high;
+      rule(y);
+    }
+    for (final MapEntry<String, String> fact in album.facts.entries) {
+      if (fact.key == 'Year' || y + CardLayout.factPitch > CardLayout.footRule) {
+        continue;
+      }
+      final double baseline = (y + CardLayout.factPitch / 2 + 1.0) * k;
+      final TextPainter name = _layout(fact.key.toUpperCase(), mono(CardLayout.labelSize));
+      _draw(canvas, name, m * k, baseline);
+      _draw(
+        canvas,
+        _layout(fact.value, sans(CardLayout.factSize), maxWidth: (textWidth - 3) * k - name.width),
+        (CardLayout.width - m) * k,
+        baseline,
+        right: true,
+      );
+      y += CardLayout.factPitch;
+      rule(y);
+    }
+    final bool bare = snap == null && album.facts.length < 2;
+    final String note = album.about.isEmpty && bare ? describe(album) : album.about;
+    final int lines = (CardLayout.footRule - 1.4 - y) ~/ CardLayout.noteLine;
+    if (note.isNotEmpty && lines > 0) {
+      _draw(
+        canvas,
+        _layout(
+          note,
+          sans(CardLayout.noteSize).copyWith(height: CardLayout.noteLine / CardLayout.noteSize),
+          maxWidth: textWidth * k,
+          maxLines: lines,
+        ),
+        m * k,
+        (y + CardLayout.noteLine) * k,
+      );
+    }
+    foot();
   } else if (isDescribed(album)) {
     final int count = album.tracks.length;
     head('ABOUT', count > 0 ? '$count TRACKS' : '');

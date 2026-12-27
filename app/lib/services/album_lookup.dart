@@ -346,6 +346,9 @@ class AlbumLookup {
 
   /// The cover image file. In a browser this only works when the image host allows it.
   Future<Uint8List> cover(String url) async {
+    if (url.startsWith('data:')) {
+      return UriData.parse(url).contentAsBytes(); // a game's, kept with its card
+    }
     final http.Response response = await _client.get(Uri.parse(url)).timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) {
       throw LookupException('The cover could not be loaded (${response.statusCode}).');

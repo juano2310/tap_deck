@@ -25,6 +25,14 @@ class _DeviceScreenState extends State<DeviceScreen> {
   late final TextEditingController _host = TextEditingController(text: widget.controller.host);
   final TextEditingController _ssid = TextEditingController();
   final TextEditingController _pass = TextEditingController();
+  final TextEditingController _mister = TextEditingController();
+
+  /// What is chosen under "Use for", null while it is what the device has.
+  String? _use;
+  bool _misterFilled = false;
+
+  /// Stop was tapped once. Zaparoo does not save first, so it takes a second tap.
+  bool _sure = false;
   List<DeckRoom> _rooms = <DeckRoom>[];
   String? _error;
   String? _note;
@@ -49,6 +57,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
     _host.dispose();
     _ssid.dispose();
     _pass.dispose();
+    _mister.dispose();
     super.dispose();
   }
 
@@ -89,6 +98,28 @@ class _DeviceScreenState extends State<DeviceScreen> {
     await _run(() => widget.controller.client.selectRoom(room.uuid));
     await widget.controller.refreshDeck();
     await _loadRooms();
+  }
+
+  Future<void> _stopGame(DeckClient client) async {
+    if (!_sure) {
+      setState(() => _sure = true);
+      return;
+    }
+    setState(() => _sure = false);
+    await _run(client.stopGame);
+    await widget.controller.refreshDeck();
+  }
+
+  Future<void> _saveUse(DeckClient client, String use) async {
+    final String address = DeckClient.cleanHost(_mister.text);
+    if (use != 'music' && address.isEmpty) {
+      setState(() => _error = 'Enter the address of the MiSTer first.');
+      return;
+    }
+    await _run(() => client.setUse(use, address), note: 'Saved. The device restarts.');
+    if (_error == null && mounted) {
+      setState(() => _use = null);
+    }
   }
 
   void _setUpdating(bool updating) {
@@ -167,7 +198,28 @@ class _DeviceScreenState extends State<DeviceScreen> {
             ),
           ]);
 
-          if (!deck.setupMode) {
+          if (!deck.gameRunning) {
+            _sure = false;
+          }
+          if (!deck.setupMode && deck.gameRunning) {
+            play.addAll(<Widget>[
+              const SectionLabel('Game', trailing: 'running'),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(FoxSpace.page, 18, FoxSpace.page, 0),
+                child: Text(deck.gameTitle, style: FoxText.row, maxLines: 2),
+              ),
+              if (deck.gameSystem.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(FoxSpace.page, 4, FoxSpace.page, 0),
+                  child: FoxLabel(deck.gameSystem),
+                ),
+              ActionBar(children: <Widget>[
+                FoxButton(label: _sure ? 'Stop without saving?' : 'Stop game', onPressed: () => _stopGame(client)),
+              ]),
+              const SizedBox(height: 14),
+            ]);
+          }
+          if (!deck.setupMode && deck.use != 'games') {
             final bool playing = deck.playState == 'playing';
             play.addAll(<Widget>[
               SectionLabel('Now playing', trailing: deck.playState),
@@ -211,6 +263,34 @@ class _DeviceScreenState extends State<DeviceScreen> {
             play.add(const SizedBox(height: 32));
           }
 
+          if (!deck.setupMode && deck.use.isNotEmpty) {
+            if (!_misterFilled) {
+              _misterFilled = true; // the field is not on the screen yet
+              _mister.text = deck.mister;
+            }
+            final String use = _use ?? deck.use;
+            trail.addAll(<Widget>[
+              SectionLabel(
+                'Use for',
+                trailing: deck.use == 'music' ? null : (deck.misterConnected ? 'MiSTer found' : 'MiSTer not answering'),
+              ),
+              FoxChoice<String>(
+                options: const <String, String>{'music': 'Music', 'games': 'Games', 'both': 'Both'},
+                value: use,
+                onChanged: (String choice) => setState(() => _use = choice),
+              ),
+              const Hairline(),
+              if (use != 'music')
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(FoxSpace.page, 18, FoxSpace.page, 0),
+                  child: FoxField(controller: _mister, hint: 'MiSTer address, like mister.local'),
+                ),
+              ActionBar(children: <Widget>[
+                FoxButton(label: 'Save', onPressed: _updating ? null : () => _saveUse(client, use)),
+              ]),
+              const SizedBox(height: 14),
+            ]);
+          }
           trail.addAll(<Widget>[
             const SectionLabel('Wi-Fi'),
             Padding(

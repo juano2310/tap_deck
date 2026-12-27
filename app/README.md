@@ -57,6 +57,22 @@ is running, when the window changes size or the tablet is turned.
 The iOS project that `flutter create` makes already runs on iPad in every orientation, so there is
 nothing to set up for it.
 
+## Games
+
+Under New card, choose Game to make a card for a [game on a MiSTer](../README.md#games-on-a-mister). The app asks
+Zaparoo on the MiSTer for its games (`lib/services/zaparoo.dart`), at the address typed there or else the one the
+Tap Deck has. The box art comes from the
+[libretro thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails) (`lib/services/game_art.dart`), matched by
+system and name; without one there, Zaparoo's own picture is used. Another image address can be set under Edit.
+The back has a screenshot from the same place, and the year, developer, publisher, genre and players from
+[RetroArch's database](https://github.com/libretro/libretro-database), as far as it has them, with room for a note. The card gets Zaparoo's own text for the game, as a text record.
+
+A page from an `https` address may not connect to the MiSTer, so the published site cannot search. There, type the
+card's text: `@SNES/Title`. That works in the app too.
+
+The device screen has what the Tap Deck is for (music, games or both), the MiSTer's address, and Stop for the game
+that runs.
+
 ## Where the album details come from
 
 Under New card, choose where the card plays from, then type a name or paste a share link.

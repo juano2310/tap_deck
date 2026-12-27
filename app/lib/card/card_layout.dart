@@ -51,6 +51,16 @@ class CardLayout {
   static const double songArtistLine = 3.3;
   static const double songPitchWithArtist = 7.6;
 
+  // Back of a game
+  static const double snapHeight = 36.0;
+
+  /// Without a note there is room for a larger screenshot.
+  static const double snapHeightAlone = 40.5;
+  static const double factPitch = 4.7;
+  static const double factSize = 2.7;
+  static const double noteSize = 2.7;
+  static const double noteLine = 3.8;
+
   /// Print resolution of the exported files.
   static const int dpi = 600;
 }

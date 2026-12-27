@@ -8,20 +8,25 @@ import '../app_controller.dart';
 import '../model/album.dart';
 import '../services/album_lookup.dart';
 import '../services/link_parser.dart';
+import '../services/zaparoo.dart';
 import '../theme/fox_theme.dart';
 import '../widgets/fox_pane.dart';
 import '../widgets/fox_widgets.dart';
 import 'card_screen.dart';
 import 'link_screen.dart';
+import 'new_game_screen.dart';
 
 /// Find an album or a playlist by name, or paste its share link. Choosing one opens its card.
 class NewCardScreen extends StatefulWidget {
-  const NewCardScreen({super.key, required this.controller, this.lookup});
+  const NewCardScreen({super.key, required this.controller, this.lookup, this.openMister});
 
   final AppController controller;
 
   /// Tests pass a lookup with a scripted network.
   final AlbumLookup? lookup;
+
+  /// Tests pass a MiSTer of their own.
+  final Zaparoo Function(String address)? openMister;
 
   @override
   State<NewCardScreen> createState() => _NewCardScreenState();
@@ -31,6 +36,11 @@ class _NewCardScreenState extends State<NewCardScreen> {
   final TextEditingController _text = TextEditingController();
   late final AlbumLookup _lookup = widget.lookup ??
       AlbumLookup(country: AlbumLookup.store(WidgetsBinding.instance.platformDispatcher.locale.countryCode));
+
+  /// A card for a game. It starts with that on a device that is only for games, and when the list
+  /// shows games.
+  late bool _game =
+      widget.controller.deck?.use == 'games' || widget.controller.filter == CardFilter.games;
 
   String _kind = 'album';
   bool _busy = false;
@@ -258,6 +268,21 @@ class _NewCardScreenState extends State<NewCardScreen> {
     );
   }
 
+  Widget _choice() {
+    return FoxChoice<bool>(
+      options: const <bool, String>{false: 'Music', true: 'Game'},
+      value: _game,
+      onChanged: (bool game) {
+        _typing?.cancel();
+        setState(() {
+          _asked++;
+          _busy = false;
+          _game = game;
+        });
+      },
+    );
+  }
+
   List<Widget> _results() {
     final List<Found>? found = _found;
     final Album? pending = _pending;
@@ -305,6 +330,9 @@ class _NewCardScreenState extends State<NewCardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_game) {
+      return NewGameScreen(controller: widget.controller, choice: _choice(), open: widget.openMister);
+    }
     final String? error = _error;
     final String action = _isLink ? 'Use link' : (_canSearch ? 'Find' : 'Open ${_service.label}');
     return FoxPage(
@@ -314,6 +342,10 @@ class _NewCardScreenState extends State<NewCardScreen> {
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         children: <Widget>[
           const Headline('New card.'),
+          const SectionLabel('For'),
+          _choice(),
+          const Hairline(),
+          const SizedBox(height: 32),
           const SectionLabel('Play it from'),
           FoxChoice<MusicService>(
             options: <MusicService, String>{for (final MusicService s in MusicService.values) s: s.label},
