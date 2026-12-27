@@ -102,6 +102,28 @@ int Http::get(const std::string& url, uint32_t timeoutMs) {
   return -1;                             // sent round in circles
 }
 
+int Http::upgrade(const std::string& host, uint16_t port, const std::string& path, uint32_t timeoutMs) {
+  timeout_ = timeoutMs;
+  if (!open(host, port, false, timeoutMs)) return -1;
+  // The key only shows that the other side knows what a WebSocket is. Any 16 bytes will do.
+  std::string head = "GET " + path + " HTTP/1.1\r\nHost: " + host + ":" + std::to_string(port) +
+                     "\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n"
+                     "Sec-WebSocket-Key: VGFwRGVja1RhcERlY2shIQ==\r\nUser-Agent: TapDeck\r\n\r\n";
+  int status = write((const uint8_t*)head.data(), head.size()) ? replyHead() : -1;
+  if (status != 101) close();
+  return status;
+}
+
+size_t Http::take(uint8_t* buf, size_t n) {
+  size_t got = 0;
+  while (got < n) {
+    size_t r = rawRead(buf + got, n - got);
+    if (!r) break;
+    got += r;
+  }
+  return got;
+}
+
 int Http::replyHead() {
   remaining_ = -1; chunked_ = false; done_ = false; whole_ = false; chunkLeft_ = 0;
   location_.clear();

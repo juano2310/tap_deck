@@ -160,7 +160,7 @@ void drawBoot(const Model& m, bool full) {
     clear(BAR_H + 1, 96);
     int y = headline(96, "Starting.");
     clear(y, y + 8);
-    y = body(y + 8, "Looking for the network and the speakers.");
+    y = body(y + 8, m.gamesOnly ? "Looking for the network." : "Looking for the network and the speakers.");
     clear(y, H);
   }
   drawn.a = m.statusText;
@@ -192,15 +192,15 @@ void drawIdle(const Model& m, bool full) {
     clear(BAR_H + 1, 80);
     int y = headline(80, "Tap a card.");
     clear(y, y + 12);
-    y = body(y + 12, "Leave it on the ledge while it plays.");
+    y = body(y + 12, m.gamesOnly ? "The game starts on the MiSTer." : "Leave it on the ledge while it plays.");
     clear(y, IDLE_ROW_Y - LABEL_H);
-    sectionLabel(IDLE_ROW_Y - LABEL_H, "Room");
+    sectionLabel(IDLE_ROW_Y - LABEL_H, m.gamesOnly ? "MiSTer" : "Room");
   }
   if (full || drawn.b != m.room || drawn.pressed != pressed) {
     Strip s(0, IDLE_ROW_Y, W, ROW_H, pressed == 0 ? SURFACE : BG);
     const char* name = m.room.empty() ? "Choose a room" : m.room.c_str();
     s.text(fontRow, M, IDLE_ROW_Y + 46, name, m.room.empty() ? MUTED : TEXT, W - 2 * M - 42);
-    s.text(fontArrow, W - M - textWidth(fontArrow, "\u2192"), IDLE_ROW_Y + 49, "\u2192", MUTED);
+    if (!m.gamesOnly) s.text(fontArrow, W - M - textWidth(fontArrow, "\u2192"), IDLE_ROW_Y + 49, "\u2192", MUTED);
     s.rule(IDLE_ROW_Y + ROW_H - 1);
     s.push();
   }
@@ -213,14 +213,17 @@ void drawIdle(const Model& m, bool full) {
   drawn.a = m.statusText; drawn.n1 = (int)m.status; drawn.b = m.room; drawn.c = m.address;
 }
 
+// The Playing and the Game screen.
 void drawPlaying(const Model& m, bool full) {
+  const bool game = m.screen == GAME;
+  if (game && drawn.a != m.title) full = true;       // another game: the old one's cover goes at once
   if (full) {
-    // the cover area is wiped here; the network task repaints it
+    // the cover area is wiped here; the network task or the game task repaints it
     g_artEpoch++;
     clear(0, 312);
     for (int y = 0; y < ART_SIZE; y += 48) {
       Strip s(ART_X, ART_Y + y, ART_SIZE, 48, SURFACE);
-      if (y == ART_SIZE - 48) s.text(fontBody, ART_X + M, ART_Y + ART_SIZE - 18, m.album.c_str(), MUTED, ART_SIZE - 2 * M);
+      if (y == ART_SIZE - 48) s.text(fontBody, ART_X + M, ART_Y + ART_SIZE - 18, (game ? m.artist : m.album).c_str(), MUTED, ART_SIZE - 2 * M);
       s.push();
     }
   }
@@ -264,12 +267,14 @@ void drawPlaying(const Model& m, bool full) {
     }
     s.push();
   }
-  if (full || drawn.n2 != (int)m.transport || drawn.pressed != pressed) {
+  const int keys = game ? 10 + m.otherRuns * 2 + m.stopSure : (int)m.transport;
+  if (full || drawn.n2 != keys || drawn.pressed != pressed) {
     const char* mid = m.transport == RUNNING ? "Pause" : m.transport == LOADING ? "Loading" : "Play";
-    softKeys("\u2039", mid, "\u203A", pressed, m.transport == LOADING ? MUTED : TEXT);
+    if (game) softKeys(m.otherRuns ? "Music" : "", m.stopSure ? "Sure?" : "Stop", "", pressed, m.stopSure ? ALERT : TEXT);
+    else softKeys("\u2039", mid, "\u203A", pressed, m.transport == LOADING ? MUTED : TEXT);
   }
   drawn.n3 = vol;
-  drawn.a = m.title; drawn.b = m.artist; drawn.c = m.album; drawn.n1 = bar; drawn.n2 = (int)m.transport;
+  drawn.a = m.title; drawn.b = m.artist; drawn.c = m.album; drawn.n1 = bar; drawn.n2 = keys;
 }
 
 void drawRooms(const Model& m, bool full) {
@@ -374,13 +379,18 @@ void drawUpdate(const Model& m, bool full) {
 
 // ---- touch -----------------------------------------------------------------
 
-// Target under a point: 0..2 soft keys, 0 the room row on Idle, 10.. list rows, -1 none.
+// Target under a point: 0..2 soft keys, 0 the room row on Idle, 3 the cover and the text under it,
+// 10.. list rows, -1 none.
 int targetAt(const Model& m, int x, int y) {
   switch (m.screen) {
     case IDLE:
-      return (y >= IDLE_ROW_Y && y < IDLE_ROW_Y + ROW_H) ? 0 : -1;
+      return (!m.gamesOnly && y >= IDLE_ROW_Y && y < IDLE_ROW_Y + ROW_H) ? 0 : -1;
     case PLAYING:
-      return (y >= KEYS_Y - 4) ? x * 3 / W : -1;
+      return (y >= KEYS_Y - 4) ? x * 3 / W : m.otherRuns ? 3 : -1;
+    case GAME: {
+      int t = (y >= KEYS_Y - 4) ? x * 3 / W : 3;
+      return (t == 1 || (m.otherRuns && t != 2)) ? t : -1;
+    }
     case ROOMS:
       if (y >= KEYS_Y - 4) return x * 3 / W;
       if (y > BAR_H && y < BAR_H + 1 + ROWS_PER_PAGE * ROW_H) return 10 + (y - BAR_H - 1) / ROW_H;
@@ -402,7 +412,7 @@ void invalidate() { drawn.valid = false; }
 void render(const Model& m, uint32_t now) {
   bool full = !drawn.valid || drawn.screen != m.screen;
   if (full) {
-    if (drawn.valid && drawn.screen == PLAYING) g_artEpoch++;   // leaving the cover behind
+    if (drawn.valid && (drawn.screen == PLAYING || drawn.screen == GAME)) g_artEpoch++;   // leaving the cover behind
     if (m.screen != ROOMS) roomPage = 0;
     else if (drawn.screen != ROOMS && m.roomSelected >= 0) roomPage = m.roomSelected / ROWS_PER_PAGE;
     drawn = Drawn();
@@ -411,7 +421,8 @@ void render(const Model& m, uint32_t now) {
     case BOOT: drawBoot(m, full); break;
     case SETUP: drawSetup(m, full); break;
     case IDLE: drawIdle(m, full); break;
-    case PLAYING: drawPlaying(m, full); break;
+    case PLAYING:
+    case GAME: drawPlaying(m, full); break;
     case ROOMS: drawRooms(m, full); break;
     case WRITE: drawWrite(m, full, now); break;
     case MESSAGE: drawMessage(m, full); break;
@@ -437,7 +448,8 @@ Event touch(const Model& m, bool down, int x, int y) {
   if (t < 0) return e;
   switch (m.screen) {
     case IDLE: e.action = A_OPEN_ROOMS; break;
-    case PLAYING: e.action = (t == 0) ? A_PREV : (t == 1) ? A_TOGGLE : A_NEXT; break;
+    case PLAYING: e.action = (t == 0) ? A_PREV : (t == 1) ? A_TOGGLE : (t == 2) ? A_NEXT : A_SHOW_GAME; break;
+    case GAME: e.action = (t == 1) ? A_STOP_GAME : A_SHOW_MUSIC; break;
     case WRITE: e.action = A_CANCEL; break;
     case ROOMS: {
       int pages = ((int)m.rooms.size() + ROWS_PER_PAGE - 1) / ROWS_PER_PAGE;

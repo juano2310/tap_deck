@@ -1,9 +1,11 @@
-// Tap Deck - tap an NFC card, the album plays on Sonos; the screen shows what is playing.
+// Tap Deck - tap an NFC card, the album plays on Sonos or the game starts on a MiSTer; the screen
+// shows what is playing.
 // The board is described in config.h and driven in board.cpp.
 //
-// Four tasks share app::state:
+// These tasks share app::state:
 //   loop()    screen, touch, web API
-//   netTask   Sonos: rooms, commands, now playing, album cover
+//   netTask   Sonos: rooms, commands, now playing, album cover (not when the device is for games only)
+//   games     MiSTer: starts and stops games, what runs, its cover (games.cpp; only when games are on)
 //   nfcTask   card reader
 //   ble       Bluetooth link to the app (ble.cpp)
 #include <Arduino.h>
@@ -23,6 +25,7 @@
 #include "board.h"
 #include "config.h"
 #include "covers.h"
+#include "games.h"
 #include "gfx.h"
 #include "http.h"
 #include "knob.h"
@@ -32,6 +35,7 @@
 #include "text.h"
 #include "ui.h"
 #include "updater.h"
+#include "zapmsg.h"
 
 // Stack sizes here and in setup() leave more than twice what the tasks were seen to use (the
 // [health] line helped measure it). On the board without extra memory, Bluetooth leaves the heap
@@ -54,6 +58,7 @@ void unlock() { xSemaphoreGive(stateLock); }
 
 void push(CmdType type, const std::string& arg) {
   Guard g;
+  if (state.use == USE_GAMES) return;        // nobody would take them
   if (state.commands.size() < 8) state.commands.push_back({type, arg});
 }
 
@@ -88,8 +93,9 @@ static std::string describe(const sharelink::Item& it) {
 
 bool armWrite(const std::string& link, std::string& what) {
   sharelink::Item it;
-  if (!sharelink::parse(link, it)) return false;
-  what = describe(it);
+  if (sharelink::parse(link, it)) what = describe(it);
+  else if (zapmsg::isGame(link)) what = zapmsg::nameOf(link);
+  else return false;
   Guard g;
   state.writeArmed = true;
   state.writeLink = link;
@@ -104,6 +110,31 @@ void cancelWrite() {
   Guard g;
   state.writeArmed = false;
   if (state.writeState == "armed") state.writeState = "idle";
+}
+
+void startGame(const std::string& script) {
+  message(true, "Game", "Starting.", zapmsg::nameOf(script), "", 10000);      // until it runs, at most
+  Guard g;
+  state.gameWanted = script;
+  state.gameStop = false;
+}
+
+void stopGame() {
+  Guard g;
+  state.gameStop = true;
+  state.gameWanted.clear();
+}
+
+int artOn(int screen) {
+  int epoch = ui::artEpoch();                // in this order: loop() notes the screen before it draws it
+  return uiScreen.load() == screen ? epoch : -1;
+}
+
+void saveUse(Use use, const std::string& mister) {
+  prefs.putInt("use", use);
+  prefs.putString("mister", mister.c_str());
+  delay(200);
+  ESP.restart();
 }
 
 void saveWifi(const std::string& ssid, const std::string& pass) {
@@ -319,7 +350,8 @@ static bool artPush(void* ctx, int x, int y, int w, int h, const uint16_t* px) {
 static bool coverShown() {
   std::string name;
   { Guard g; name = coverName(state.track); }
-  int epoch = ui::artEpoch();
+  int epoch = app::artOn(ui::PLAYING);
+  if (epoch < 0) return false;              // a game has the place now, or another screen
   if (epoch == drawnEpoch && name == drawnName) return true;
   uint32_t began = millis();
   if (name.empty() || !covers::draw(name, artPush, &epoch, ui::ART_X, ui::ART_Y)) return false;
@@ -528,7 +560,8 @@ static void tendCovers(const std::string& speaker) {
     sonos::Track t;
     { Guard g; t = state.track; }
     std::string name = coverName(t);
-    int epoch = ui::artEpoch();
+    int epoch = app::artOn(ui::PLAYING);
+    if (epoch < 0) return;
     if (name.empty()) {
       if (epoch == drawnEpoch) wipeCover(epoch);          // a new screen starts plain
       drawnEpoch = epoch;
@@ -739,8 +772,10 @@ static std::string hex(const uint8_t* d, uint8_t n) {
   return o;
 }
 
+// `lyingThere`: it was on the pad when the device started. That starts no game: after a power cut or
+// a change of the settings somebody may be in the middle of one.
 // Returns false when the card should be read again on the next pass.
-static bool onCard(const uint8_t* uid, uint8_t n) {
+static bool onCard(const uint8_t* uid, uint8_t n, bool lyingThere) {
   bool armed;
   std::string link, what;
   {
@@ -753,7 +788,7 @@ static bool onCard(const uint8_t* uid, uint8_t n) {
   }
   if (armed) {
     int used = 0, capacity = 0;
-    nfc::Result r = nfc::writeLink(link, used, capacity);
+    nfc::Result r = nfc::writeCard(zapmsg::isGame(link), link, used, capacity);
     LOG("[nfc] card %s write %d (%d of %d bytes)\n", hex(uid, n).c_str(), (int)r, used, capacity);
     std::string head, line;
     if (r == nfc::OK) { head = "Card written."; line = std::to_string(used) + " of " + std::to_string(capacity) + " bytes"; }
@@ -769,13 +804,24 @@ static bool onCard(const uint8_t* uid, uint8_t n) {
     app::message(r == nfc::OK, r == nfc::OK ? "Done" : "Failed", head, r == nfc::OK ? what : line, r == nfc::OK ? line : "");
     return true;
   }
-  nfc::Result r = nfc::readLink(link);
+  ndef::Kind kind;
+  nfc::Result r = nfc::readCard(kind, link);
   LOG("[nfc] card %s read %d %s\n", hex(uid, n).c_str(), (int)r, link.c_str());
   if (r == nfc::FAILED) return false;                 // card still moving: try again
+  app::Use use;
+  { Guard g; use = state.use; }
+  if (r == nfc::OK && kind == ndef::TEXT && use == app::USE_MUSIC) r = nfc::EMPTY;      // some text, nothing to play
   if (r == nfc::OK) {
     sharelink::Item it;
     { Guard g; state.cardLink = link; }
-    if (sharelink::parse(link, it)) {
+    bool music = kind == ndef::LINK && sharelink::parse(link, it);
+    if (kind != ndef::LINK) {
+      if (use == app::USE_MUSIC) app::message(false, "Card", "This is a game card.", "Games are off in the settings.");
+      else if (!lyingThere) app::startGame(link);
+    } else if (music && use == app::USE_GAMES) {
+      app::message(false, "Card", "This is a music card.", "Music is off in the settings.");
+    } else if (music) {
+      { Guard g; state.gameFront = false; }           // a game that runs stays on, behind the music
       app::message(true, "Card", "Starting.", app::describe(it), "", 6000);
       app::push(app::CMD_PLAY_LINK, link);
     } else {
@@ -795,7 +841,8 @@ static void nfcTask(void*) {
   { Guard g; state.nfcOk = ok; }
   uint8_t last[10], lastLen = 0;
   bool held = false;
-  int misses = 0;
+  int misses = 0, looks = 0;
+  bool lying = false;                          // the card was there when the device started
   for (;;) {
     if (updater::active()) { delay(250); continue; }
     if (!ok) {
@@ -806,11 +853,14 @@ static void nfcTask(void*) {
       continue;
     }
     uint8_t uid[10], n = 0;
-    if (nfc::present(uid, n)) {
+    bool there = nfc::present(uid, n);
+    if (looks < 3) { looks++; lying = lying || there; }        // three looks: the reader can miss a card once
+    else if (!there) lying = false;
+    if (there) {
       misses = 0;
       bool same = held && n == lastLen && memcmp(uid, last, n) == 0;
       if (!same) {
-        if (onCard(uid, n)) { held = true; lastLen = n; memcpy(last, uid, n); }
+        if (onCard(uid, n, lying)) { held = true; lastLen = n; memcpy(last, uid, n); }
       }
     } else if (held && ++misses >= 3) {        // lifted off the pad
       held = false;
@@ -834,6 +884,7 @@ static void buildModel(ui::Model& m) {
   const app::State& s = state;
   bool msg = s.messageUntil && (int32_t)(s.messageUntil - now) > 0;
   bool loading = s.loadingUntil && (int32_t)(s.loadingUntil - now) > 0;
+  bool music = s.trackValid && (s.transport != 0 || loading);
   m.updatePercent = updater::percent();
   m.pairCode = ble::pairingCode();
   if (m.updatePercent >= 0) m.screen = ui::UPDATE;
@@ -843,16 +894,20 @@ static void buildModel(ui::Model& m) {
   else if (msg) m.screen = ui::MESSAGE;
   else if (s.writeArmed) m.screen = ui::WRITE;
   else if (roomsOpen) m.screen = ui::ROOMS;
-  else if (s.trackValid && (s.transport != 0 || loading)) m.screen = ui::PLAYING;
+  else if (s.gameOn && (s.gameFront || !music)) m.screen = ui::GAME;
+  else if (music) m.screen = ui::PLAYING;
   else m.screen = ui::IDLE;
 
+  m.gamesOnly = s.use == app::USE_GAMES;
   if (!s.wifiUp) { m.status = ui::ST_MUTED; m.statusText = "Connecting"; }
+  else if (m.gamesOnly && !s.misterSeen) { m.status = ui::ST_MUTED; m.statusText = "No MiSTer"; }
+  else if (m.gamesOnly) { m.status = s.nfcOk ? ui::ST_OK : ui::ST_ALERT; m.statusText = s.nfcOk ? "Ready" : "No reader"; }
   else if (!s.sonosSeen) { m.status = ui::ST_MUTED; m.statusText = "Searching"; }
   else if (s.roomUuid.empty()) { m.status = ui::ST_ALERT; m.statusText = "No room"; }
   else if (!s.nfcOk) { m.status = ui::ST_ALERT; m.statusText = "No reader"; }
   else { m.status = ui::ST_OK; m.statusText = "Ready"; }
 
-  m.room = s.roomName;
+  m.room = m.gamesOnly ? s.mister : s.roomName;
   m.address = std::string(HOSTNAME ".local  ") + s.ip;
   m.apName = AP_NAME;
   m.apPage = "http://192.168.4.1";
@@ -862,6 +917,14 @@ static void buildModel(ui::Model& m) {
   m.position = positionNow(now);
   m.duration = s.track.duration;
   m.transport = loading ? ui::LOADING : s.transport == 1 ? ui::RUNNING : s.transport == 2 ? ui::PAUSED : s.transport == 3 ? ui::LOADING : ui::STOPPED;
+  m.otherRuns = s.gameOn && music;
+  m.stopSure = s.stopSureUntil && (int32_t)(s.stopSureUntil - now) > 0;
+  if (m.screen == ui::GAME) {
+    m.title = s.gameTitle;
+    m.artist = s.gameSystem;
+    m.album = "MiSTer";
+    m.position = m.duration = 0;
+  }
   m.volumeShown = s.volumeUntil && (int32_t)(s.volumeUntil - now) > 0;
   m.volume = s.volume;
   m.rooms.clear();
@@ -899,6 +962,19 @@ static void handle(const ui::Event& e) {
     }
     case ui::A_NEXT: app::push(app::CMD_TRANSPORT, "Next"); break;
     case ui::A_PREV: app::push(app::CMD_TRANSPORT, "Previous"); break;
+    case ui::A_SHOW_GAME:
+    case ui::A_SHOW_MUSIC: { Guard g; state.gameFront = e.action == ui::A_SHOW_GAME; break; }
+    case ui::A_STOP_GAME: {                   // a game is easily lost: only the second tap counts
+      bool sure;
+      {
+        Guard g;
+        uint32_t now = millis();
+        sure = state.stopSureUntil && (int32_t)(state.stopSureUntil - now) > 0;
+        state.stopSureUntil = sure ? 0 : (now + 3000) | 1;
+      }
+      if (sure) app::stopGame();
+      break;
+    }
     case ui::A_OPEN_ROOMS: roomsOpen = true; app::push(app::CMD_REFRESH_ROOMS); break;
     case ui::A_BACK: roomsOpen = false; break;
     case ui::A_CANCEL: app::cancelWrite(); break;
@@ -929,7 +1005,7 @@ static void readKnob(uint32_t now) {
   {
     Guard g;
     state.knobOk = ok;
-    if (steps && state.wifiUp && !state.roomUuid.empty()) {
+    if (steps && state.wifiUp && !state.roomUuid.empty() && state.use != app::USE_GAMES) {
       bool shown = state.volumeUntil && (int32_t)(state.volumeUntil - now) > 0;
       if (!shown) state.volume = -1;          // it may have been changed elsewhere: the speaker says what it is
       state.volumeTurn = constrain(state.volumeTurn + steps * PER_CLICK, -40, 40);
@@ -937,7 +1013,7 @@ static void readKnob(uint32_t now) {
       state.volumeUntil = (now + 2000) | 1;
     }
   }
-  if (pressed) handle({ui::A_TOGGLE, 0});
+  if (pressed && state.use != app::USE_GAMES) handle({ui::A_TOGGLE, 0});
 }
 
 void setup() {
@@ -954,6 +1030,11 @@ void setup() {
   state.ssid = app::prefs.getString("ssid", "").c_str();
   savedSpeakers = app::prefs.getString("speakers", "").c_str();
   std::string pass = app::prefs.getString("pass", "").c_str();
+  state.mister = app::prefs.getString("mister", "").c_str();
+  std::string host;
+  uint16_t port;
+  int use = app::prefs.getInt("use", app::USE_MUSIC);
+  if ((use == app::USE_GAMES || use == app::USE_BOTH) && zapmsg::address(state.mister, host, port)) state.use = (app::Use)use;
 
   ui::Model m;
   buildModel(m);
@@ -977,7 +1058,8 @@ void setup() {
   }
   app::webBegin();
   ble::begin();
-  xTaskCreatePinnedToCore(netTask, "net", 12 * 1024, nullptr, 1, &netHandle, 0);
+  if (state.use != app::USE_GAMES) xTaskCreatePinnedToCore(netTask, "net", 12 * 1024, nullptr, 1, &netHandle, 0);
+  if (state.use != app::USE_MUSIC) games::begin();
   xTaskCreatePinnedToCore(nfcTask, "nfc", 4608, nullptr, 1, nullptr, 1);
 }
 
@@ -1024,9 +1106,9 @@ void loop() {
   static uint32_t lastHealth = 0;
   if (now - lastHealth >= 15000) {
     lastHealth = now;
-    LOG("[health] memory %u free, %u at worst, %u in one piece, %u of the network's stack; wifi %d dBm on channel %d, power %+d; bluetooth %s\n",
+    LOG("[health] memory %u free, %u at worst, %u in one piece, %u of the network's stack, %u of the games'; wifi %d dBm on channel %d, power %+d; bluetooth %s\n",
         (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT), (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT),
-        (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT), (unsigned)uxTaskGetStackHighWaterMark(netHandle),
+        (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT), netHandle ? (unsigned)uxTaskGetStackHighWaterMark(netHandle) : 0, games::stackLeft(),
         connected ? (int)WiFi.RSSI() : 0, (int)WiFi.channel(), radio::correction(), ble::connected() ? "linked" : "waiting");
   }
 

@@ -38,6 +38,14 @@ class Http {
   // Asked every 20 ms while the other side is silent. False: the reply is not waited for any more.
   void waitWhile(bool (*wanted)()) { wanted_ = wanted; }
   void close();                            // also gives back the memory of a secure connection
+
+  // A WebSocket (zaparoo.cpp). Asks for one; 101 when it is open, else the HTTP status it was
+  // refused with, or -1. After that the connection is read and written as it is, not as replies.
+  int upgrade(const std::string& host, uint16_t port, const std::string& path, uint32_t timeoutMs);
+  bool waiting() { return c_->available() > 0; }            // something came in
+  bool linked() { return c_->connected(); }
+  size_t take(uint8_t* buf, size_t n);     // all n bytes; fewer when the other side went silent
+  bool write(const uint8_t* buf, size_t n) { return c_->write(buf, n) == n; }
   ~Http() { close(); }
 
  private:

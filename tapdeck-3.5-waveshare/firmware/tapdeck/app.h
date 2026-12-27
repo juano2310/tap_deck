@@ -9,6 +9,8 @@
 
 namespace app {
 
+enum Use { USE_MUSIC, USE_GAMES, USE_BOTH };      // what the device is for, as kept in the settings
+
 enum CmdType { CMD_PLAY_LINK, CMD_TRANSPORT, CMD_REFRESH_ROOMS };
 struct Cmd {
   CmdType type;
@@ -35,6 +37,16 @@ struct State {
   int volume = -1;                 // of the room's group, 0 to 100; -1 when not known
   int volumeTurn = 0;              // turned but not sent to the speaker yet
   uint32_t volumeUntil = 0;        // the screen shows the volume until then
+  // games on a MiSTer (games.cpp)
+  Use use = USE_MUSIC;             // this and the address only change with a restart
+  std::string mister;              // "mister.local" or "192.168.1.60", with or without a port
+  bool misterSeen = false;
+  bool gameOn = false;             // one runs
+  std::string gameTitle, gameSystem;
+  bool gameFront = false;          // while music plays as well: the game has the screen
+  std::string gameWanted;          // to be started: the text of its card
+  bool gameStop = false;           // to be stopped
+  uint32_t stopSureUntil = 0;      // Stop was tapped once: the second tap counts until then
   // card on the pad
   bool cardPresent = false;
   std::string cardUid, cardLink;
@@ -63,9 +75,14 @@ void push(CmdType type, const std::string& arg = "");
 void message(bool ok, const char* tag, const std::string& head, const std::string& line1 = "",
              const std::string& line2 = "", uint32_t ms = 3500);
 void selectRoom(const std::string& uuid);
-bool armWrite(const std::string& link, std::string& what);   // false: not a link the speakers can play
+bool armWrite(const std::string& link, std::string& what);   // false: neither a link the speakers can play nor a game
+void startGame(const std::string& script);
+void stopGame();
 void cancelWrite();
 void saveWifi(const std::string& ssid, const std::string& pass);   // stores and restarts
+void saveUse(Use use, const std::string& mister);                  // the same
+// The cover area as it is on the screen now, for board::pushArt(); -1 when another screen is up.
+int artOn(int screen);
 String json(const std::string& s);                                  // as a JSON string, quotes included
 void drawNow();                                                    // redraws the screen; loop task only
 

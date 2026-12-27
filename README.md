@@ -8,6 +8,7 @@
 
 Tap an NFC card and the album starts on Sonos. Leave the card on the ledge while it plays. The
 screen shows the cover, the song, the artist and the album, with Previous, Pause or Play, and Next.
+A card can also start a [game on a MiSTer](#games-on-a-mister).
 
 | | [tapdeck-2.8](tapdeck-2.8) | [tapdeck-3.5-lcdwiki](tapdeck-3.5-lcdwiki) | [tapdeck-3.5-waveshare](tapdeck-3.5-waveshare) |
 |---|---|---|---|
@@ -56,6 +57,48 @@ To change it, edit `logo.py`, run `python assets/logo/logo.py`, then `python art
 `case` folder, and `dart run tool/setup_platforms.dart` in `app`.
 
 ![The tap sign in the tap zone of the three face plates](assets/logo/png/on_case.png)
+
+## Games on a MiSTer
+
+A Tap Deck can start games on a [MiSTer FPGA](https://github.com/MiSTer-devel/Main_MiSTer/wiki) over Wi-Fi. It asks
+[Zaparoo Core](https://zaparoo.org/) to do it, which has to be installed and running on the MiSTer, with its
+media database built. This is off until you turn it on: a Tap Deck for music does not look for a MiSTer.
+
+Open http://tapdeck.local, enter the MiSTer's address under **Use for** and choose:
+
+| Use for | What it does |
+|---|---|
+| Music | Album cards play on Sonos. This is how it comes |
+| Games | Game cards start on the MiSTer. It does not look for speakers, and the volume knob does nothing |
+| Both | Each card goes where it belongs |
+
+The address is a name, such as `mister.local`, or a number, which the router should then always give to the
+MiSTer. Zaparoo listens on port 7497; for another one add it, as in `mister.local:8000`.
+
+**Cards.** A game card holds one NFC text record with Zaparoo's own text for the game, `@System/Title`, for example
+`@SNES/Super Metroid (region:us)`. The app finds the game on the MiSTer, designs the card and writes it: see
+[Games](app/README.md#games). The Tap Deck's page writes one too: paste the text where the album link goes and choose
+Write card. The Zaparoo app's cards work as well, and all of them also work on a reader at the MiSTer.
+
+**Screen.** While a game runs, the screen shows its cover, its title and its system. **Stop** ends the game and
+goes back to the MiSTer's menu; it asks "Sure?" and wants a second tap, as Zaparoo does not save first. Covers are the ones
+Zaparoo has for the game; without one the square names the system.
+
+When music plays as well, a game that starts takes the screen, and the music plays on. **Music** or a tap on the cover shows the
+song, and a tap on the song's cover shows the game again. A music card brings the song to the front. The volume
+knob is always for the speakers.
+
+A card for the game that already runs does not start it again. A card that lies on the ledge when the Tap Deck
+gets power starts no game, because somebody may be playing.
+
+**Web API.** `POST /api/games` with `use` (`music`, `games` or `both`) and `mister` (the address) saves the setting and
+restarts. `POST /api/play` and `POST /api/write` take the text of a game as `url`, like a link. `POST /api/game` with
+`action=stop` ends the game. `GET /api/status` has `use`, `mister` and `game`.
+
+**How it talks to Zaparoo.** Over one WebSocket that stays open, `ws://<address>:7497/api/v0.1`, because Zaparoo
+takes plain HTTP requests only from addresses listed in its settings. It uses `run`, `stop`, `media.active` and `media.image`, and hears
+`media.started` and `media.stopped`. It does not pair with Zaparoo and cannot use a connection that has to be encrypted. The
+MiSTer has its own task in the firmware (`games.cpp`), so one that is slow or switched off does not hold up the music.
 
 ## Firmware updates
 

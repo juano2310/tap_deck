@@ -13,6 +13,45 @@ check "Apple Music link without a name" "$(./host share 'https://music.apple.com
 check "not a music link" "$(./host share 'https://example.com/album/1')" "NONE"
 check "card data round trip" "$(./host ndef 'https://open.spotify.com/album/6wiUBliPe76YAVpNEdidpY' | tail -1)" "https://open.spotify.com/album/6wiUBliPe76YAVpNEdidpY"
 
+# Game cards. The record is the one Zaparoo writes itself: text, in English, UTF-8.
+check "game card, byte for byte" "$(./host ndef '@SNES/Moon Patrol' | head -1)" "0318D101145402656E40534E45532F4D6F6F6E20506174726F6CFE00"
+check "game card round trip" "$(./host ndef '@SNES/Moon Patrol (region:us) (lang:en)' | tail -1)" "@SNES/Moon Patrol (region:us) (lang:en)"
+check "long game card round trip" "$(./host ndef "@SNES/$(printf 'x%.0s' $(seq 1 300))" | tail -1)" "@SNES/$(printf 'x%.0s' $(seq 1 300))"
+check "a game" "$(./host card D1010B5402656E40534E45532F4162)" "game @SNES/Ab"
+check "a command for Zaparoo" "$(./host card D101115402656E2A2A73746F703A687474703A2F2F)" "game **stop:http://"
+check "a link stored as text" "$(./host card D1010D5402656E73706F746966793A6162)" "link spotify:ab"
+check "some text before a link" "$(./host card 9101055402656E486951010855046578616D706C65)" "link https://example"
+check "a game's text before a link: the link, as always" "$(./host card 9101065402656E402F4151010855046578616D706C65)" "link https://example"
+check "some text before a game" "$(./host card 9101055402656E48695101065402656E402F41)" "game @/A"
+check "only text" "$(./host card D101055402656E4869)" "text Hi"
+check "cut off on the card" "$(./host card D101205402656E4869)" "nothing "
+check "a record that claims to be huge" "$(./host card C101FFFFFFF05402656E4869)" "nothing "
+check "game to start" "$(./host game '@Arcade/Moon Patrol (region:us) (rev:g)')" "game Moon Patrol"
+check "game with a slash in its name" "$(./host game '@PSX/Cat/Dog 2?launcher=x')" "game Cat/Dog 2"
+check "game by its file" "$(./host game '**launch:/games/SNES/Moon Patrol (USA).sfc')" "game Moon Patrol"
+check "more than a game" "$(./host game '@SNES/Moon Patrol||**execute:x' | cut -d' ' -f1)" "no"
+check "another command" "$(./host game '**execute:x' | cut -d' ' -f1)" "no"
+check "a link is no game" "$(./host game 'https://example.com/a' | cut -d' ' -f1)" "no"
+check "MiSTer by name" "$(./host mister mister.local)" "mister.local 7497"
+check "MiSTer with a port" "$(./host mister 192.168.1.60:8000)" "192.168.1.60 8000"
+check "not a MiSTer" "$(./host mister 'http://mister'; ./host mister 'a b'; ./host mister ''; ./host mister 'a:99999')" "NONE
+NONE
+NONE
+NONE"
+check "asking for a game" "$(./host zapsend '@X/A "b" \')" '81CD01020304
+{"jsonrpc":"2.0","id":"run","method":"run","params":{"text":"@X/A \"b\" \\"}}'
+check "asking with a long text" "$(./host zapsend "@X/$(printf 'y%.0s' $(seq 1 100))" | head -1)" "81FE00A701020304"
+check "a game started" "$(./host zap '{"jsonrpc":"2.0","method":"media.started","params":{"systemId":"SNES","systemName":"Super Nintendo","mediaPath":"a/b","mediaName":"Cat \u0026 Dog \"2\" \u00e9\ud83d\ude00","slot":"primary"}}')" 'whole media.started|||Cat & Dog "2" é😀|Super Nintendo|||primary|||'
+check "a game that runs" "$(./host zap '{"result":{"zapScript":"@SNES/Cat","launcherControls":[{"mediaName":"no"},"stop"],"systemName":"Super Nintendo","mediaName":"Cat","slot":"primary","mediaId":558,"tags":{"mediaName":"no"}},"jsonrpc":"2.0","id":"active"}')" "whole active|||Cat|Super Nintendo|558|@SNES/Cat|primary|||"
+check "no game runs" "$(./host zap '{"result":null,"jsonrpc":"2.0","id":"active"}')" "whole active||||||||||"
+check "a game that is not there" "$(./host zap '{"error":{"code":1,"message":"media not found","data":{"category":"media_not_found"}},"jsonrpc":"2.0","id":"run"}')" "whole run|failed|media_not_found||||||||"
+check "a picture" "$(./host zap '{"result":{"extension":"jpg","contentType":"image/jpeg","data":"SGVsbG8gVGFwIERlY2s=","typeTag":"boxart"},"jsonrpc":"2.0","id":"cover"}')" "whole cover|||||||||image/jpeg|Hello Tap Deck"
+check "a message cut off" "$(./host zap '{"result":{"mediaName":"Ca')" "cut |||Ca|||||||"
+check "tall cover, whole" "$(./host whole ../../../assets/demo/cover.jpg 2 1)" "rc=0 wrong=0, in hundredths: from 25 0, size 50 100"
+check "wide cover, whole" "$(./host whole ../../../assets/demo/cover.jpg 1 2)" "rc=0 wrong=0, in hundredths: from 0 25, size 100 50"
+check "small tall cover, whole" "$(./host whole ../../../assets/demo/cover.jpg 8 4)" "rc=0 wrong=0, in hundredths: from 25 0, size 50 100"
+check "taps on the game and the music" "$(./host taps | sed 's/ $//' | tr '\n' '/')" "- stop - - | music stop - music/prev toggle next - | prev toggle next game/"
+
 out="${TMPDIR:-/tmp}/tapdeck35ws-screens"
 mkdir -p "$out"
 check "address taken apart" "$(./host url 'https://Example.com:8443/a/B.jpg?x=1#top')" "https Example.com 8443 /a/B.jpg?x=1"

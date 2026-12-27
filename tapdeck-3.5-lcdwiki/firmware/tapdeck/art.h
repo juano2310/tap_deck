@@ -13,9 +13,10 @@ typedef size_t (*ReadFn)(void* ctx, uint8_t* buf, size_t n);
 // longer wanted.
 typedef bool (*PushFn)(void* ctx, int x, int y, int w, int h, const uint16_t* pixels);
 
-// Fills the size x size square at (x, y), cropping the longer side. Returns 0 when drawn,
+// Fills the size x size square at (x, y), cropping the longer side. With `whole` nothing is cropped:
+// the picture stands in the middle of the square, on the ground colour. Returns 0 when drawn,
 // a TJpgDec code (1..8) if the file could not be decoded (progressive JPEGs give 8),
 // -1 when out of memory.
-int drawJpeg(ReadFn read, void* readCtx, PushFn push, void* pushCtx, int x, int y, int size);
+int drawJpeg(ReadFn read, void* readCtx, PushFn push, void* pushCtx, int x, int y, int size, bool whole = false);
 
 }  // namespace art
