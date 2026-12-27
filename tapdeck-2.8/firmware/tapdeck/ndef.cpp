@@ -11,29 +11,22 @@ static const char* const PREFIX[] = {
     "irdaobex://", "file://", "urn:epc:id:", "urn:epc:tag:", "urn:epc:pat:", "urn:epc:raw:", "urn:epc:", "urn:nfc:"};
 static const int NPREFIX = sizeof(PREFIX) / sizeof(PREFIX[0]);
 
-std::vector<uint8_t> buildUriTlv(const std::string& uri) {
-  int code = 0;
-  size_t best = 0;
-  for (int i = 1; i < NPREFIX; i++) {
-    size_t n = strlen(PREFIX[i]);
-    if (n > best && uri.compare(0, n, PREFIX[i]) == 0) { best = n; code = i; }
-  }
-  std::string rest = uri.substr(best);
-  size_t payload = 1 + rest.size();
+// One record of a well-known type, wrapped up for the tag.
+static std::vector<uint8_t> buildTlv(char type, const std::string& payload) {
+  size_t n = payload.size();
   std::vector<uint8_t> msg;
-  if (payload <= 255) {
+  if (n <= 255) {
     msg.push_back(0xD1);  // MB, ME, short record, well-known type
     msg.push_back(1);
-    msg.push_back((uint8_t)payload);
+    msg.push_back((uint8_t)n);
   } else {
     msg.push_back(0xC1);  // MB, ME, long record
     msg.push_back(1);
     msg.push_back(0); msg.push_back(0);
-    msg.push_back((uint8_t)(payload >> 8)); msg.push_back((uint8_t)payload);
+    msg.push_back((uint8_t)(n >> 8)); msg.push_back((uint8_t)n);
   }
-  msg.push_back('U');
-  msg.push_back((uint8_t)code);
-  msg.insert(msg.end(), rest.begin(), rest.end());
+  msg.push_back((uint8_t)type);
+  msg.insert(msg.end(), payload.begin(), payload.end());
 
   std::vector<uint8_t> tlv;
   tlv.push_back(0x03);
@@ -43,6 +36,20 @@ std::vector<uint8_t> buildUriTlv(const std::string& uri) {
   tlv.push_back(0xFE);
   while (tlv.size() % 4) tlv.push_back(0x00);
   return tlv;
+}
+
+std::vector<uint8_t> buildUriTlv(const std::string& uri) {
+  int code = 0;
+  size_t best = 0;
+  for (int i = 1; i < NPREFIX; i++) {
+    size_t n = strlen(PREFIX[i]);
+    if (n > best && uri.compare(0, n, PREFIX[i]) == 0) { best = n; code = i; }
+  }
+  return buildTlv('U', std::string(1, (char)code) + uri.substr(best));
+}
+
+std::vector<uint8_t> buildTextTlv(const std::string& text) {
+  return buildTlv('T', "\x02" "en" + text);      // UTF-8, the language in two letters
 }
 
 int findMessage(const uint8_t* mem, size_t n, size_t& offset, size_t& length) {
@@ -64,46 +71,49 @@ int findMessage(const uint8_t* mem, size_t n, size_t& offset, size_t& length) {
   return 0;
 }
 
-bool firstUri(const uint8_t* m, size_t len, std::string& uri) {
+Kind content(const uint8_t* m, size_t len, std::string& out) {
+  Kind kind = NOTHING;
   size_t i = 0;
   while (i < len) {
     uint8_t hdr = m[i++];
     bool sr = hdr & 0x10, il = hdr & 0x08;
     uint8_t tnf = hdr & 0x07;
-    if (i >= len) return false;
+    if (i >= len) return kind;
     size_t typeLen = m[i++];
     size_t payLen;
-    if (sr) { if (i >= len) return false; payLen = m[i++]; }
+    if (sr) { if (i >= len) return kind; payLen = m[i++]; }
     else {
-      if (i + 4 > len) return false;
+      if (i + 4 > len) return kind;
       payLen = ((size_t)m[i] << 24) | ((size_t)m[i + 1] << 16) | ((size_t)m[i + 2] << 8) | m[i + 3];
       i += 4;
     }
     size_t idLen = 0;
-    if (il) { if (i >= len) return false; idLen = m[i++]; }
-    if (i + typeLen + idLen + payLen > len) return false;
+    if (il) { if (i >= len) return kind; idLen = m[i++]; }
+    if (payLen > len || i + typeLen + idLen + payLen > len) return kind;
     const uint8_t* type = m + i;
     const uint8_t* pay = m + i + typeLen + idLen;
     if (tnf == 1 && typeLen == 1 && type[0] == 'U' && payLen >= 1) {
-      uri = (pay[0] < NPREFIX) ? PREFIX[pay[0]] : "";
-      uri.append((const char*)pay + 1, payLen - 1);
-      return true;
+      out = (pay[0] < NPREFIX) ? PREFIX[pay[0]] : "";
+      out.append((const char*)pay + 1, payLen - 1);
+      return LINK;
     }
     if (tnf == 1 && typeLen == 1 && type[0] == 'T' && payLen >= 1) {
       size_t lang = pay[0] & 0x3F;
       if (1 + lang < payLen) {
         std::string t((const char*)pay + 1 + lang, payLen - 1 - lang);
-        if (t.find("://") != std::string::npos || t.compare(0, 8, "spotify:") == 0) { uri = t; return true; }
+        bool game = t[0] == '@' || t.compare(0, 2, "**") == 0, utf16 = pay[0] & 0x80;
+        if (!game && (t.find("://") != std::string::npos || t.compare(0, 8, "spotify:") == 0)) { out = t; return LINK; }
+        if (!utf16 && (kind == NOTHING || (game && kind == TEXT))) { out = t; kind = game ? GAME : TEXT; }
       }
     }
     if (tnf == 3 && payLen > 0) {  // absolute URI record: the type field is the URI
-      uri.assign((const char*)type, typeLen);
-      return true;
+      out.assign((const char*)type, typeLen);
+      return LINK;
     }
     i += typeLen + idLen + payLen;
     if (hdr & 0x40) break;  // message end
   }
-  return false;
+  return kind;
 }
 
 }  // namespace ndef

@@ -27,6 +27,8 @@ Sonos apps and Home Assistant use. There is no server, no cloud and no account i
 tap it reads the link, replaces the room's queue with the album and presses play, which takes
 about a second before the speaker starts buffering.
 
+A card can also start a game on a MiSTer: see [Games on a MiSTer](../README.md#games-on-a-mister).
+
 The music service has to be added in the Sonos app already. The device asks the speaker to
 play from the account that is there.
 
@@ -342,6 +344,8 @@ rules, and a 192 px cover to make room for the song title. Sizes are in
 | Blue dots look orange, covers have wrong colours | `LCD_BGR` to 1 in `config.h` |
 | "No reader" on the idle screen | Check the PN532 switches and wiring; add the two 4.7 k pull-ups |
 | "The speaker refused it." | Add the service in the Sonos app; check the album is available in your country |
+| "No MiSTer" on the idle screen, or "MiSTer not reachable." | Is it on, with Zaparoo Core running? Check the address under Use for on http://tapdeck.local |
+| "Game not found." | Build the media database again in Zaparoo; compare the card's text with the one Zaparoo shows for the game |
 | The cover stays a grey square with the album name | See `cover` in `http://tapdeck.local/api/status`: `http` -1 is a server that was not reached, `decode` 8 a progressive JPEG and 6 a PNG, which the small decoder cannot read |
 
 ## The app
@@ -357,13 +361,17 @@ plug head, its socket or a 5, 10 or 15 cm ribbon; the plate can be slid and hing
 frame without touching it on the way; every layer of every part is held by the one below or
 bridges 12 mm at most, in the STL and in Bambu Studio's toolpaths; and the print meshes are
 closed. The firmware compiles for the ESP32
-(85 % of the program space, 77 KB of static RAM). The text it sends to the
+(86 % of the program space, 78 KB of static RAM). The text it sends to the
 speaker for a share link matches the SoCo library byte for byte for Spotify, Apple Music, Tidal
 and Deezer. The cover decoder, the card data format, the room list reader and every screen
 were run on a PC (`sh firmware/host/run_tests.sh`).
 
 The firmware runs on the real board and follows a real speaker: song changes, covers and Wi-Fi
 strength were timed there, with speakers' own covers, for some minutes at a time.
+
+Games: the part that talks to the MiSTer was run on a PC. Against a real MiSTer it connected, asked what runs and
+stayed connected; starting, stopping, covers and every kind of failure were tried against a made-up Zaparoo. On a Tap
+Deck itself no game has been started yet, and the memory left with both uses on has not been measured.
 
 Not checked: touch and the reader on real hardware, shuffle, covers from the internet with the
 cover store, a phone connected over Bluetooth while music plays, updates and the return to the

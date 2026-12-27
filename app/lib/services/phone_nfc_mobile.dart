@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:nfc_manager/ndef_record.dart';
 import 'package:nfc_manager/nfc_manager.dart';
 import 'package:nfc_manager/nfc_manager_android.dart';
 import 'package:nfc_manager/nfc_manager_ios.dart';
+
+import 'zaparoo.dart';
 
 class NfcWriteException implements Exception {
   const NfcWriteException(this.message);
@@ -55,10 +56,20 @@ NdefRecord uriRecord(String link) {
   );
 }
 
-/// Waits for a card at the phone and writes the link to it. Completes when it is written.
+/// One NDEF text record, for a game: the kind Zaparoo's own readers take.
+NdefRecord textRecord(String text) {
+  return NdefRecord(
+    typeNameFormat: TypeNameFormat.wellKnown,
+    type: Uint8List.fromList(<int>[0x54]),
+    identifier: Uint8List(0),
+    payload: Uint8List.fromList(<int>[0x02, ...ascii.encode('en'), ...utf8.encode(text)]),
+  );
+}
+
+/// Waits for a card at the phone and writes the link, or the text of a game, to it. Completes when it is written.
 Future<void> writeLinkWithPhone(String link) {
   final Completer<void> done = Completer<void>();
-  final NdefRecord record = uriRecord(link);
+  final NdefRecord record = isGameText(link) ? textRecord(link) : uriRecord(link);
   final NdefMessage message = NdefMessage(records: <NdefRecord>[record]);
   final int size = record.payload.length + 8;
 

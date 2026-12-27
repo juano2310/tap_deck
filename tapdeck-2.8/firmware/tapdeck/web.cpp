@@ -8,6 +8,7 @@
 #include "config.h"
 #include "sharelink.h"
 #include "updater.h"
+#include "zapmsg.h"
 
 namespace app {
 
@@ -31,16 +32,19 @@ button{flex:1;height:48px;border:1px solid #f2f1ec;background:transparent;color:
 <h1 id="head">Tap Deck.</h1><div class="row" id="st"></div>
 <span class="lab">Wi-Fi</span><div class="row"><input id="ssid" placeholder="Network name" autocapitalize="off"></div><div class="row"><input id="pass" type="password" placeholder="Password"></div>
 <div class="acts"><button class="f" onclick="wifi()">Join</button></div>
-<span class="lab">Album link</span><div class="row"><input id="url" placeholder="Paste a share link" autocapitalize="off"></div>
+<span class="lab" id="what">Album link</span><div class="row"><input id="url" placeholder="Paste a share link" autocapitalize="off"></div>
 <div class="acts"><button onclick="act('play')">Play</button><button onclick="act('write')">Write card</button></div>
+<span class="lab">Use for</span><div class="row"><input id="mister" placeholder="MiSTer address, for games" autocapitalize="off" autocorrect="off"></div>
+<div class="acts" id="use"><button onclick="use('music')">Music</button><button onclick="use('games')">Games</button><button onclick="use('both')">Both</button></div>
 <span class="lab">Firmware</span><div class="row" id="fw">...</div>
 <div class="acts"><button id="up" onclick="latest()">Update</button><button onclick="$('file').click()">From a file</button><input id="file" type="file" accept=".bin" style="display:none" onchange="if(this.files[0])flash(this.files[0])"></div>
 <script>
 const $=i=>document.getElementById(i);const post=(p,b)=>fetch(p,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(b)}).then(r=>r.json());
 function say(t){$('st').textContent=t}
 function wifi(){post('/api/wifi',{ssid:$('ssid').value,pass:$('pass').value}).then(()=>say('Saved. Restarting and joining the network.'))}
+function use(u){post('/api/games',{use:u,mister:$('mister').value.trim()}).then(r=>say(r.error||'Saved. Restarting.'))}
 function act(a){post('/api/'+a,{url:$('url').value}).then(r=>say(r.error||(a=='write'?'Hold a blank card on the pad.':'Starting.')))}
-const FEED=")HTML" FIRMWARE_FEED R"HTML(";let board='',busy=false;
+const FEED=")HTML" FIRMWARE_FEED R"HTML(";let board='',busy=false,shown=-1;
 function flash(blob){if(busy)return;busy=true;const x=new XMLHttpRequest();x.open('POST','/api/update');x.setRequestHeader('X-Tap-Deck','1');x.setRequestHeader('Content-Type','application/octet-stream');
 x.upload.onprogress=e=>$('fw').textContent='Updating '+Math.round(100*e.loaded/e.total)+' %. Do not unplug it.';
 x.onload=()=>{let e='';try{e=JSON.parse(x.response).error||''}catch(_){}busy=!e;$('fw').textContent=e||'Updated. The Tap Deck is restarting.';if(!e)setTimeout(()=>location.reload(),15000)};
@@ -48,7 +52,9 @@ x.onerror=()=>{busy=false;$('fw').textContent='The connection was lost. Try agai
 async function latest(){if(busy)return;$('fw').textContent='Downloading.';try{const m=await(await fetch(FEED+'manifest.json',{cache:'no-store'})).json(),f=m.boards[board].app;const r=await fetch(FEED+f.file);if(!r.ok)throw 0;flash(await r.blob())}catch(_){$('fw').textContent='The new version could not be downloaded. Is this phone or computer online?'}}
 function tick(){if(busy)return;fetch('/api/status').then(r=>r.json()).then(s=>{if(!board){board=s.board;$('fw').textContent='Version '+s.version;fetch(FEED+'manifest.json',{cache:'no-store'}).then(r=>r.json()).then(m=>{if(!busy)$('fw').textContent=m.version==s.version?'Version '+s.version+', the latest.':'Version '+s.version+'. Version '+m.version+' is available.'}).catch(()=>{})}
 $('tag').textContent=s.wifi.ap?'Setup':(s.room.name||'No room');$('dot').className='dot'+(s.wifi.ap?'':' ok');
-$('head').textContent=s.wifi.ap?'Join Wi-Fi.':(s.track.title?s.track.title:'Tap a card.');if(!$('st').textContent)say(s.wifi.ap?'Enter your network below.':s.ip)}).catch(()=>{})}
+const n=['music','games','both'].indexOf(s.use);if(shown!=n){shown=n;$('mister').value=s.mister.address;[...$('use').children].forEach((b,i)=>b.className=i==n?'f':'');
+if(n){$('what').textContent=n==1?'Game':'Album link or game';$('url').placeholder=n==1?'@System/Title':'Share link, or @System/Title'}}
+$('head').textContent=s.wifi.ap?'Join Wi-Fi.':(s.game.title||s.track.title||'Tap a card.');if(!$('st').textContent)say(s.wifi.ap?'Enter your network below.':s.ip)}).catch(()=>{})}
 tick();setInterval(tick,3000);
 </script></body></html>)HTML";
 
@@ -105,6 +111,10 @@ void handleStatus() {
        ",\"ms\":" + String(s.coverMs) + "},";
   o += "\"memory\":{\"free\":" + String((unsigned)ESP.getFreeHeap()) + ",\"low\":" + String((unsigned)ESP.getMinFreeHeap()) +
        ",\"block\":" + String((unsigned)ESP.getMaxAllocHeap()) + "},";
+  static const char* const uses[] = {"music", "games", "both"};
+  o += "\"use\":\"" + String(uses[s.use]) + "\",\"mister\":{\"address\":" + js(s.mister) + ",\"connected\":" + String(s.misterSeen ? "true" : "false") + "},";
+  o += "\"game\":{\"running\":" + String(s.gameOn ? "true" : "false") + ",\"title\":" + js(s.gameOn ? s.gameTitle : "") +
+       ",\"system\":" + js(s.gameOn ? s.gameSystem : "") + "},";
   o += "\"card\":{\"present\":" + String(s.cardPresent ? "true" : "false") + ",\"uid\":" + js(s.cardUid) + ",\"link\":" + js(s.cardLink) + "},";
   o += "\"write\":{\"state\":" + js(s.writeState) + ",\"message\":" + js(s.writeMessage) + ",\"link\":" + js(s.writeLink) + "}}";
   }
@@ -133,9 +143,15 @@ void handleRoom() {
   sendJson(200, "{\"ok\":true}");
 }
 
+Use used() { Guard g; return state.use; }
+
+const char* notPlayable() {
+  return used() == USE_MUSIC ? "That is not a link the speakers can play." : "That is neither a music link nor a game, like @SNES/Title.";
+}
+
 void handleWrite() {
   std::string url = arg("url"), what;
-  if (!armWrite(url, what)) return sendError(400, "That is not a link the speakers can play.");
+  if (!armWrite(url, what)) return sendError(400, notPlayable());
   sendJson(200, String("{\"ok\":true,\"what\":") + js(what) + "}");
 }
 
@@ -147,8 +163,15 @@ void handleWriteCancel() {
 void handlePlay() {
   sharelink::Item it;
   std::string url = arg("url");
-  if (!sharelink::parse(url, it)) return sendError(400, "That is not a link the speakers can play.");
-  push(CMD_PLAY_LINK, url);
+  if (sharelink::parse(url, it)) {
+    if (used() == USE_GAMES) return sendError(409, "Music is off in the settings.");
+    { Guard g; state.gameFront = false; }
+    push(CMD_PLAY_LINK, url);
+  } else if (used() != USE_MUSIC && zapmsg::isGame(url)) {
+    startGame(url);
+  } else {
+    return sendError(400, notPlayable());
+  }
   sendJson(200, "{\"ok\":true}");
 }
 
@@ -158,6 +181,26 @@ void handleTransport() {
   if (!act) return sendError(400, "action must be play, pause, next or previous.");
   push(CMD_TRANSPORT, act);
   sendJson(200, "{\"ok\":true}");
+}
+
+void handleGame() {
+  if (arg("action") != "stop") return sendError(400, "action must be stop.");
+  if (used() == USE_MUSIC) return sendError(409, "Games are off in the settings.");
+  stopGame();
+  sendJson(200, "{\"ok\":true}");
+}
+
+// What the device is for, and where the MiSTer is. Without `mister` the address stays as it is.
+void handleGames() {
+  std::string how = arg("use"), mister = arg("mister"), host;
+  uint16_t port;
+  if (!server.hasArg("mister")) { Guard g; mister = state.mister; }
+  if (how != "music" && how != "games" && how != "both") return sendError(400, "use must be music, games or both.");
+  bool good = zapmsg::address(mister, host, port);
+  if (!good && (how != "music" || !mister.empty())) return sendError(400, "Enter the MiSTer's address, like mister.local or 192.168.1.60.");
+  sendJson(200, "{\"ok\":true}");
+  delay(300);
+  saveUse(how == "games" ? USE_GAMES : how == "both" ? USE_BOTH : USE_MUSIC, mister);
 }
 
 void handleWifi() {
@@ -241,6 +284,8 @@ void webBegin() {
   server.on("/api/write/cancel", HTTP_POST, handleWriteCancel);
   server.on("/api/play", HTTP_POST, handlePlay);
   server.on("/api/transport", HTTP_POST, handleTransport);
+  server.on("/api/game", HTTP_POST, handleGame);
+  server.on("/api/games", HTTP_POST, handleGames);
   server.on("/api/wifi", HTTP_POST, handleWifi);
   server.on("/api/networks", HTTP_GET, handleNetworks);
   server.onNotFound([]() {

@@ -7,6 +7,7 @@ import 'package:tap_deck/app.dart';
 import 'package:tap_deck/app_controller.dart';
 import 'package:tap_deck/model/album.dart';
 import 'package:tap_deck/services/deck_client.dart';
+import 'package:tap_deck/services/zaparoo.dart';
 import 'package:tap_deck/widgets/fox_widgets.dart';
 
 const Size phone = Size(400, 800);
@@ -149,12 +150,34 @@ void main() {
     }
   });
 
+  testWidgets('the list shows music, games or both', (WidgetTester tester) async {
+    final AppController controller = twoCards();
+    await show(tester, phone, controller);
+    expect(find.text('GAMES'), findsNothing); // nothing to choose between
+    await controller.saveCard(cardFromText('@SNES/Paper Pilot'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('GAMES'));
+    await tester.pumpAndSettle();
+    expect(find.text('Paper Pilot'), findsOneWidget);
+    expect(find.text('Paper Rivers'), findsNothing);
+    await tester.tap(find.text('MUSIC'));
+    await tester.pumpAndSettle();
+    expect(find.text('Paper Pilot'), findsNothing);
+    expect(find.text('Paper Rivers'), findsOneWidget);
+    await tester.tap(find.text('ALL'));
+    await tester.pumpAndSettle();
+    expect(find.byType(IndexRow), findsNWidgets(3));
+  });
+
   testWidgets('removing the open card empties the pane', (WidgetTester tester) async {
     final AppController controller = twoCards();
     await show(tester, tablet, controller);
     await tester.tap(find.text('Paper Rivers'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('REMOVE'));
+    await tester.tap(find.text('REMOVE'));
     await tester.pumpAndSettle();
     expect(controller.cards.single.title, 'Night Ferry');
     expect(find.text('Paper Rivers'), findsNothing);

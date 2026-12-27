@@ -65,7 +65,7 @@ class _ProgramScreenState extends State<ProgramScreen> {
     setState(() => _step = _Step.waitingPhone);
     try {
       await writeLinkWithPhone(widget.album.link);
-      _finish(true, '${widget.album.service.label} ${widget.album.kind}');
+      _finish(true, '${widget.album.source} ${widget.album.kind}');
     } catch (e) {
       _finish(false, e.toString());
     }

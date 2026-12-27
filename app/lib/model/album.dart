@@ -68,7 +68,8 @@ class Track {
   }
 }
 
-/// What one card holds: the link the speakers play, and what gets printed.
+/// What one card holds: the link the speakers play, or the text that starts a game, and what gets
+/// printed. For a game the artist is the system it runs on.
 class Album {
   const Album({
     required this.link,
@@ -80,9 +81,18 @@ class Album {
     this.coverUrl = '',
     this.ground = CardGround.white,
     this.about = '',
+    this.snapUrl = '',
+    this.facts = const <String, String>{},
   });
 
-  /// The share link written to the card.
+  static const String gameKind = 'game';
+
+  bool get isGame => kind == gameKind;
+
+  /// Where it plays, as printed on the front.
+  String get source => isGame ? 'MiSTer' : service.label;
+
+  /// What is written to the card: a share link, or for a game Zaparoo's text.
   final String link;
   final MusicService service;
 
@@ -95,8 +105,14 @@ class Album {
   final CardGround ground;
 
   /// The description typed for the back of the card. Empty: one is made when the songs do
-  /// not fit (card/card_about.dart).
+  /// not fit (card/card_about.dart). For a game it is a note under the facts.
   final String about;
+
+  /// A game's screenshot, for the back.
+  final String snapUrl;
+
+  /// What is known about a game, in the order it is printed: Year, Developer, Genre...
+  final Map<String, String> facts;
 
   int get totalSeconds => tracks.fold<int>(0, (int sum, Track t) => sum + t.seconds);
 
@@ -110,6 +126,8 @@ class Album {
     String? coverUrl,
     CardGround? ground,
     String? about,
+    String? snapUrl,
+    Map<String, String>? facts,
   }) {
     return Album(
       link: link ?? this.link,
@@ -121,6 +139,8 @@ class Album {
       coverUrl: coverUrl ?? this.coverUrl,
       ground: ground ?? this.ground,
       about: about ?? this.about,
+      snapUrl: snapUrl ?? this.snapUrl,
+      facts: facts ?? this.facts,
     );
   }
 
@@ -133,6 +153,8 @@ class Album {
         'coverUrl': coverUrl,
         'ground': ground.name,
         'about': about,
+        if (snapUrl.isNotEmpty) 'snapUrl': snapUrl,
+        if (facts.isNotEmpty) 'facts': facts,
         'tracks': tracks.map((Track t) => t.toJson()).toList(),
       };
 
@@ -153,6 +175,11 @@ class Album {
         orElse: () => CardGround.black, // cards saved before there was a choice
       ),
       about: (json['about'] as String?) ?? '',
+      snapUrl: (json['snapUrl'] as String?) ?? '',
+      facts: <String, String>{
+        if (json['facts'] case final Map<String, Object?> facts)
+          for (final MapEntry<String, Object?> f in facts.entries) f.key: '${f.value}',
+      },
       tracks: raw.whereType<Map<String, Object?>>().map(Track.fromJson).toList(),
     );
   }

@@ -17,6 +17,7 @@
 #include "../tapdeck/topology.h"
 #include "../tapdeck/track.h"
 #include "../tapdeck/ui.h"
+#include "../tapdeck/zapmsg.h"
 
 static uint16_t fb[gfx::W * gfx::H];
 
@@ -96,7 +97,7 @@ int main(int argc, char** argv) {
     return 0;
   }
   if (cmd == "ndef" && argc > 2) {
-    std::vector<uint8_t> tlv = ndef::buildUriTlv(argv[2]);
+    std::vector<uint8_t> tlv = zapmsg::isGame(argv[2]) ? ndef::buildTextTlv(argv[2]) : ndef::buildUriTlv(argv[2]);
     for (uint8_t b : tlv) printf("%02X", b);
     printf("\n");
     size_t off = 0, len = 0;
@@ -105,8 +106,114 @@ int main(int argc, char** argv) {
     std::vector<uint8_t> mem = {0x01, 0x03, 0xA0, 0x0C, 0x34};
     mem.insert(mem.end(), tlv.begin(), tlv.end());
     int r = ndef::findMessage(mem.data(), mem.size(), off, len);
-    bool ok = r == 1 && off + len <= mem.size() && ndef::firstUri(mem.data() + off, len, uri);
+    bool ok = r == 1 && off + len <= mem.size() && ndef::content(mem.data() + off, len, uri) != ndef::NOTHING;
     printf("%s\n", ok ? uri.c_str() : "FAIL");
+    return 0;
+  }
+  // What a card is for: the message on it as hex digits.
+  if (cmd == "card" && argc > 2) {
+    std::vector<uint8_t> msg;
+    unsigned b;
+    for (const char* p = argv[2]; sscanf(p, "%2x", &b) == 1; p += 2) msg.push_back((uint8_t)b);
+    std::string what;
+    static const char* const kinds[] = {"nothing", "link", "game", "text"};
+    ndef::Kind k = ndef::content(msg.data(), msg.size(), what);
+    printf("%s %s\n", kinds[k], what.c_str());
+    return 0;
+  }
+  // A message from Zaparoo, and the picture in it when there is one.
+  if (cmd == "zap" && argc > 2) {
+    zapmsg::Reader r;
+    zapmsg::Base64 b64;
+    r.begin();
+    std::string picture;
+    for (const char* p = argv[2]; *p; p++) {
+      int b;
+      if (r.feed(*p) && (b = b64.feed(*p)) >= 0) picture += (char)b;
+    }
+    const zapmsg::Message& m = r.message();
+    printf("%s %s%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n", r.done() ? "whole" : "cut", m.id.c_str(), m.method.c_str(), m.failed ? "failed" : "", m.category.c_str(),
+           m.title.c_str(), m.system.c_str(), m.mediaId.c_str(), m.script.c_str(), m.slot.c_str(), m.reason.c_str(), m.pictureType.c_str(), picture.c_str());
+    return 0;
+  }
+  if (cmd == "zapsend" && argc > 2) {        // the frame that starts a game, as hex digits, and the text in it
+    std::string f = zapmsg::frame(zapmsg::TEXT, zapmsg::request("run", "run", "{\"text\":" + zapmsg::quote(argv[2]) + "}"), 0x01020304);
+    size_t head = (f[1] & 127) == 126 ? 8 : 6;
+    for (size_t i = 0; i < head; i++) printf("%02X", (uint8_t)f[i]);
+    printf("\n");
+    for (size_t i = head; i < f.size(); i++) putchar(f[i] ^ f[head - 4 + (i - head) % 4]);
+    printf("\n");
+    return 0;
+  }
+  if (cmd == "game" && argc > 2) {
+    printf("%s %s\n", zapmsg::isGame(argv[2]) ? "game" : "no", zapmsg::nameOf(argv[2]).c_str());
+    return 0;
+  }
+  if (cmd == "mister" && argc > 2) {
+    std::string host;
+    uint16_t port;
+    if (zapmsg::address(argv[2], host, port)) printf("%s %d\n", host.c_str(), (int)port); else printf("NONE\n");
+    return 0;
+  }
+  // A cover that is not square, shown whole: this file with its width and height divided. The decoder
+  // does not mind, and the picture's place is what counts here.
+  if (cmd == "whole" && argc > 4) {
+    FILE* f = fopen(argv[2], "rb");
+    if (!f) return 2;
+    struct Bytes { std::string data; size_t at; } jpg = {"", 0};
+    char buf[512];
+    for (size_t n; (n = fread(buf, 1, sizeof(buf), f)) > 0;) jpg.data.append(buf, n);
+    fclose(f);
+    for (size_t i = 2; i + 9 < jpg.data.size(); i += 2 + ((uint8_t)jpg.data[i + 2] << 8 | (uint8_t)jpg.data[i + 3]))
+      if ((uint8_t)jpg.data[i + 1] == 0xC0) {
+        for (int k : {0, 1}) {               // height, then width
+          int size = ((uint8_t)jpg.data[i + 5 + 2 * k] << 8 | (uint8_t)jpg.data[i + 6 + 2 * k]) / atoi(argv[k ? 3 : 4]);
+          jpg.data[i + 5 + 2 * k] = (char)(size >> 8);
+          jpg.data[i + 6 + 2 * k] = (char)size;
+        }
+        break;
+      }
+    auto read = [](void* ctx, uint8_t* out, size_t n) {
+      Bytes* b = (Bytes*)ctx;
+      if (n > b->data.size() - b->at) n = b->data.size() - b->at;
+      if (out) memcpy(out, b->data.data() + b->at, n);
+      b->at += n;
+      return n;
+    };
+    const uint16_t untouched = 0xF81F;
+    for (uint16_t& p : fb) p = untouched;
+    int rc = art::drawJpeg(read, &jpg, hostPush, nullptr, ui::ART_X, ui::ART_Y, ui::ART_SIZE, true);
+    int x0 = gfx::W, y0 = gfx::H, x1 = -1, y1 = -1, missed = 0;
+    for (int y = 0; y < gfx::H; y++)
+      for (int x = 0; x < gfx::W; x++) {
+        bool in = x >= ui::ART_X && x < ui::ART_X + ui::ART_SIZE && y >= ui::ART_Y && y < ui::ART_Y + ui::ART_SIZE;
+        uint16_t c = fb[y * gfx::W + x];
+        if (in != (c != untouched)) missed++;
+        if (!in || c == gfx::BG || c == untouched) continue;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    auto part = [](int n) { return (n * 100 + ui::ART_SIZE / 2) / ui::ART_SIZE; };
+    printf("rc=%d wrong=%d, in hundredths: from %d %d, size %d %d\n", rc, missed, part(x0 - ui::ART_X), part(y0 - ui::ART_Y), part(x1 - x0 + 1), part(y1 - y0 + 1));
+    return 0;
+  }
+  // What a tap means on the Game and Playing screens: on the three keys, then on the cover.
+  if (cmd == "taps") {
+    static const char* const names[] = {"-", "prev", "toggle", "next", "rooms", "pick", "back", "cancel", "game", "music", "stop"};
+    for (ui::Screen screen : {ui::GAME, ui::PLAYING})
+      for (bool both : {false, true}) {
+        ui::Model m;
+        m.screen = screen;
+        m.otherRuns = both;
+        for (int i = 0; i < 4; i++) {
+          int x = i < 3 ? gfx::W * (2 * i + 1) / 6 : gfx::W / 2, y = i < 3 ? gfx::H - 20 : gfx::H / 4;
+          ui::touch(m, true, x, y);
+          printf("%s ", names[ui::touch(m, false, x, y).action]);
+        }
+        printf(both ? "\n" : "| ");
+      }
     return 0;
   }
   if (cmd == "mark" && argc > 3) {           // is this firmware file for the board with this id?
@@ -280,6 +387,18 @@ int main(int argc, char** argv) {
     ui::touch(m, false, 40, 450);
     m.title.clear(); m.artist.clear();
     shot(m, out + "/noart.ppm");
+    m.screen = ui::GAME; m.title = "Moon Patrol Deluxe"; m.artist = "Super Nintendo"; m.album = "MiSTer"; m.position = m.duration = 0;
+    shot(m, out + "/game_noart.ppm");
+    m.otherRuns = true;
+    shot(m, out + "/game.ppm", jpg);
+    m.stopSure = true; m.title = "The Very Long Adventures of a Small Robot: Second Quest";
+    shot(m, out + "/game_stop.ppm", jpg);
+    m.volumeShown = true; m.volume = 34; m.stopSure = false;
+    shot(m, out + "/game_volume.ppm", jpg);
+    m.volumeShown = false; m.otherRuns = false;
+    m.gamesOnly = true; m.screen = ui::IDLE; m.room = "mister.local";
+    shot(m, out + "/idle_games.ppm");
+    m.gamesOnly = false; m.room = "Living Room";
     m.screen = ui::ROOMS; m.rooms = {"Bedroom", "Kitchen", "Living Room", "Office", "Patio", "Studio"}; m.roomSelected = 2;
     shot(m, out + "/rooms.ppm");
     m.screen = ui::WRITE; m.writeWhat = "Spotify album";
@@ -297,6 +416,6 @@ int main(int argc, char** argv) {
     shot(m, out + "/message_link.ppm");
     return 0;
   }
-  fprintf(stderr, "usage: host share <link> | ndef <uri> | topo <file> | xml <file> | art <jpg> <ppm> [pieces] | cover <url> <size> | url <url> | ui <dir> [jpg]\n");
+  fprintf(stderr, "usage: host share <link> | ndef <uri or game> | card <hex> | zap <json> | zapsend <game> | game <text> | mister <address> | whole <jpg> <n> <n> | taps | topo <file> | xml <file> | art <jpg> <ppm> [pieces] | cover <url> <size> | url <url> | ui <dir> [jpg]\n");
   return 2;
 }

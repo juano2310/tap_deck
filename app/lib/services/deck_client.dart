@@ -42,6 +42,12 @@ class DeckStatus {
     required this.cardLink,
     required this.writeState,
     required this.writeMessage,
+    this.use = '',
+    this.mister = '',
+    this.misterConnected = false,
+    this.gameRunning = false,
+    this.gameTitle = '',
+    this.gameSystem = '',
   });
 
   final String version;
@@ -67,6 +73,16 @@ class DeckStatus {
   final String writeState;
   final String writeMessage;
 
+  /// music, games or both; empty for firmware from before there was a choice.
+  final String use;
+
+  /// The MiSTer's address, empty when none was set.
+  final String mister;
+  final bool misterConnected;
+  final bool gameRunning;
+  final String gameTitle;
+  final String gameSystem;
+
   static DeckStatus fromJson(Map<String, Object?> j) {
     Map<String, Object?> part(String key) => (j[key] as Map<String, Object?>?) ?? <String, Object?>{};
     final Map<String, Object?> wifi = part('wifi');
@@ -74,6 +90,8 @@ class DeckStatus {
     final Map<String, Object?> track = part('track');
     final Map<String, Object?> card = part('card');
     final Map<String, Object?> write = part('write');
+    final Map<String, Object?> mister = part('mister');
+    final Map<String, Object?> game = part('game');
     return DeckStatus(
       version: (j['version'] as String?) ?? '',
       board: (j['board'] as String?) ?? '',
@@ -91,6 +109,12 @@ class DeckStatus {
       cardLink: (card['link'] as String?) ?? '',
       writeState: (write['state'] as String?) ?? 'idle',
       writeMessage: (write['message'] as String?) ?? '',
+      use: (j['use'] as String?) ?? '',
+      mister: (mister['address'] as String?) ?? '',
+      misterConnected: (mister['connected'] as bool?) ?? false,
+      gameRunning: (game['running'] as bool?) ?? false,
+      gameTitle: (game['title'] as String?) ?? '',
+      gameSystem: (game['system'] as String?) ?? '',
     );
   }
 }
@@ -176,6 +200,13 @@ class DeckClient {
 
   /// play, pause, next or previous
   Future<void> transport(String action) => _post('/api/transport', <String, String>{'action': action});
+
+  /// Ends the game on the MiSTer, without saving it.
+  Future<void> stopGame() => _post('/api/game', <String, String>{'action': 'stop'});
+
+  /// What the device is for (music, games or both) and where the MiSTer is. It restarts.
+  Future<void> setUse(String use, String mister) =>
+      _post('/api/games', <String, String>{'use': use, 'mister': mister});
 
   /// Installs [image]. The device checks it, answers, and restarts with it.
   Future<void> update(Uint8List image, void Function(double done) onProgress) async {

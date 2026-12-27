@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../theme/fox_theme.dart';
@@ -131,7 +133,111 @@ class FoxFadeRoute<T> extends PageRouteBuilder<T> {
         );
 }
 
-/// The product name, shown on the left of the top bar.
+/// The Tap Deck logo: a ring with waves on both sides, as in assets/logo/tapdeck_mark_small.svg.
+class FoxMark extends StatelessWidget {
+  const FoxMark({super.key, required this.height, this.color = FoxColors.text});
+
+  final double height;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(size: Size(height * _MarkPainter.w / _MarkPainter.h, height), painter: _MarkPainter(color));
+  }
+}
+
+class _MarkPainter extends CustomPainter {
+  const _MarkPainter(this.color);
+
+  final Color color;
+
+  static const double w = 25.4;
+  static const double h = 19.544;
+
+  static final Path _path = Path()
+    ..fillType = PathFillType.evenOdd
+    ..moveTo(8.800, 9.772)
+    ..arcToPoint(const Offset(16.600, 9.772), radius: const Radius.circular(3.900), largeArc: true, clockwise: false)
+    ..arcToPoint(const Offset(8.800, 9.772), radius: const Radius.circular(3.900), largeArc: true, clockwise: false)
+    ..close()
+    ..moveTo(11.400, 9.772)
+    ..arcToPoint(const Offset(14.000, 9.772), radius: const Radius.circular(1.300), largeArc: true, clockwise: false)
+    ..arcToPoint(const Offset(11.400, 9.772), radius: const Radius.circular(1.300), largeArc: true, clockwise: false)
+    ..close()
+    ..moveTo(18.254, 3.604)
+    ..arcToPoint(const Offset(18.254, 15.940), radius: const Radius.circular(8.300), largeArc: false, clockwise: true)
+    ..arcToPoint(const Offset(16.514, 14.008), radius: const Radius.circular(1.300), largeArc: false, clockwise: true)
+    ..arcToPoint(const Offset(16.514, 5.536), radius: const Radius.circular(5.700), largeArc: false, clockwise: false)
+    ..arcToPoint(const Offset(18.254, 3.604), radius: const Radius.circular(1.300), largeArc: false, clockwise: true)
+    ..close()
+    ..moveTo(7.146, 3.604)
+    ..arcToPoint(const Offset(7.146, 15.940), radius: const Radius.circular(8.300), largeArc: false, clockwise: false)
+    ..arcToPoint(const Offset(8.886, 14.008), radius: const Radius.circular(1.300), largeArc: false, clockwise: false)
+    ..arcToPoint(const Offset(8.886, 5.536), radius: const Radius.circular(5.700), largeArc: false, clockwise: true)
+    ..arcToPoint(const Offset(7.146, 3.604), radius: const Radius.circular(1.300), largeArc: false, clockwise: false)
+    ..close()
+    ..moveTo(21.198, 0.334)
+    ..arcToPoint(const Offset(21.198, 19.210), radius: const Radius.circular(12.700), largeArc: false, clockwise: true)
+    ..arcToPoint(const Offset(19.458, 17.278), radius: const Radius.circular(1.300), largeArc: false, clockwise: true)
+    ..arcToPoint(const Offset(19.458, 2.266), radius: const Radius.circular(10.100), largeArc: false, clockwise: false)
+    ..arcToPoint(const Offset(21.198, 0.334), radius: const Radius.circular(1.300), largeArc: false, clockwise: true)
+    ..close()
+    ..moveTo(4.202, 0.334)
+    ..arcToPoint(const Offset(4.202, 19.210), radius: const Radius.circular(12.700), largeArc: false, clockwise: false)
+    ..arcToPoint(const Offset(5.942, 17.278), radius: const Radius.circular(1.300), largeArc: false, clockwise: false)
+    ..arcToPoint(const Offset(5.942, 2.266), radius: const Radius.circular(10.100), largeArc: false, clockwise: true)
+    ..arcToPoint(const Offset(4.202, 0.334), radius: const Radius.circular(1.300), largeArc: false, clockwise: false)
+    ..close();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / w, size.height / h);
+    canvas.drawPath(_path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_MarkPainter oldDelegate) => oldDelegate.color != color;
+}
+
+/// A question over the screen. Pops with true for [yes], false for [no], null for a tap beside it.
+class FoxDialog extends StatelessWidget {
+  const FoxDialog({super.key, required this.title, required this.text, required this.no, required this.yes});
+
+  final String title;
+  final String text;
+  final String no;
+  final String yes;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: FoxColors.bg,
+      surfaceTintColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(side: BorderSide(color: FoxColors.line)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(FoxSpace.page, 28, FoxSpace.page, 12),
+              child: Text(title, style: FoxText.title),
+            ),
+            BodyText(text),
+            const Hairline(),
+            ActionBar(children: <Widget>[
+              FoxButton(label: no, onPressed: () => Navigator.of(context).pop(false)),
+              FoxButton(label: yes, filled: true, onPressed: () => Navigator.of(context).pop(true)),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The product name with the logo before it, shown on the left of the top bar.
 class FoxWordmark extends StatelessWidget {
   const FoxWordmark({super.key, this.name = 'TAP DECK'});
 
@@ -141,18 +247,27 @@ class FoxWordmark extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Text(
-        name.toUpperCase(),
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.fade,
-        style: const TextStyle(
-          color: FoxColors.text,
-          fontFamily: FoxText.sans,
-          fontSize: 15,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 3.2,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          const FoxMark(height: 11), // as tall as the capitals
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              name.toUpperCase(),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.fade,
+              style: const TextStyle(
+                color: FoxColors.text,
+                fontFamily: FoxText.sans,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 3.2,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -219,13 +334,33 @@ class CoverThumb extends StatelessWidget {
       .replaceFirst('1200x1200bb', '200x200bb')
       .replaceFirst(RegExp(r'/1000x1000-'), '/250x250-');
 
+  /// Pictures that came with the card, unpacked once: the list is drawn again every few seconds.
+  static final Map<String, Uint8List> _kept = <String, Uint8List>{};
+
+  static Uint8List? _unpack(String url) {
+    try {
+      return _kept[url] ??= UriData.parse(url).contentAsBytes();
+    } on FormatException catch (_) {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final Uint8List? own = url.startsWith('data:') ? _unpack(url) : null;
     const Widget blank = ColoredBox(color: FoxColors.surface);
     return SizedBox(
       width: size,
       height: size,
-      child: url.isEmpty
+      child: own != null
+          ? Image.memory(
+              own,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              excludeFromSemantics: true,
+              errorBuilder: (BuildContext context, Object error, StackTrace? stack) => blank,
+            )
+          : url.isEmpty || url.startsWith('data:')
           ? blank
           : Image.network(
               small(url),

@@ -6,6 +6,9 @@ import 'card_layout.dart';
 /// one as soon as its songs need a second column, where most titles are cut short; an album
 /// keeps its list longer.
 bool isDescribed(Album album) {
+  if (album.isGame) {
+    return true;
+  }
   final int most = album.kind == 'playlist' ? CardLayout.twoColumnsAbove : CardLayout.maxTracks;
   return album.about.isNotEmpty || album.tracks.length > most;
 }
@@ -16,6 +19,9 @@ String describe(Album album) => album.about.isNotEmpty ? album.about : writeAbou
 /// A description made from what is known: whose it is, how many songs, how long, and in a
 /// playlist who is on it most. Empty when there are no songs to tell about.
 String writeAbout(Album album) {
+  if (album.isGame) {
+    return album.artist.isEmpty ? 'A game.' : 'A game for ${album.artist}.';
+  }
   final List<Track> tracks = album.tracks;
   if (tracks.isEmpty) {
     return '';

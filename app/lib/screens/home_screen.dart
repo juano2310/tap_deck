@@ -253,30 +253,48 @@ class CardList extends StatelessWidget {
       listenable: controller,
       builder: (BuildContext context, Widget? child) {
         final DeckStatus? deck = controller.deck;
+        // A device for games only has no room.
+        final bool games = deck != null && deck.use == 'games';
         final String tag = deck == null
             ? (controller.bluetoothOnly ? 'Device' : 'Device offline')
             : deck.setupMode
                 ? 'Setup'
+                : games
+                ? (deck.misterConnected ? 'MiSTer' : 'MiSTer offline')
                 : (deck.roomName.isEmpty ? 'No room' : deck.roomName);
         final Color dot = deck == null
             ? FoxColors.faint
-            : (deck.setupMode || deck.roomName.isEmpty ? FoxColors.alert : FoxColors.ok);
+            : (deck.setupMode || (games ? !deck.misterConnected : deck.roomName.isEmpty) ? FoxColors.alert : FoxColors.ok);
 
         final List<Widget> rows = <Widget>[
           const Headline('Cards.'),
-          SectionLabel('Saved', trailing: controller.cards.length.toString().padLeft(2, '0')),
+          if (controller.mixed) ...<Widget>[
+            const Hairline(),
+            FoxChoice<CardFilter>(
+              options: const <CardFilter, String>{
+                CardFilter.all: 'All',
+                CardFilter.music: 'Music',
+                CardFilter.games: 'Games',
+              },
+              value: controller.filter,
+              onChanged: controller.setFilter,
+            ),
+            const Hairline(),
+            const SizedBox(height: 32),
+          ],
+          SectionLabel('Saved', trailing: controller.shownCards.length.toString().padLeft(2, '0')),
         ];
         if (controller.cards.isEmpty) {
           rows.add(const Padding(
             padding: EdgeInsets.only(top: FoxSpace.rowV),
-            child: BodyText('No cards yet. Find an album to design the first one.'),
+            child: BodyText('No cards yet. Find an album or a game to design the first one.'),
           ));
         }
-        for (final Album album in controller.cards) {
+        for (final Album album in controller.shownCards) {
           rows.add(IndexRow(
             lead: CoverThumb(album.coverUrl),
             title: album.title.isEmpty ? 'Untitled' : album.title,
-            detail: album.artist.isEmpty ? album.service.label : '${album.artist} \u00B7 ${album.service.label}',
+            detail: album.artist.isEmpty ? album.source : '${album.artist} \u00B7 ${album.source}',
             selected: album.link == open,
             onTap: () => onCard(album),
           ));

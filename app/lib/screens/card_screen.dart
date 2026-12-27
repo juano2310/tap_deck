@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -11,6 +11,7 @@ import '../card/card_painter.dart';
 import '../model/album.dart';
 import '../services/album_lookup.dart';
 import '../services/deck_client.dart';
+import '../services/game_art.dart';
 import '../theme/fox_theme.dart';
 import '../widgets/fox_pane.dart';
 import '../widgets/fox_widgets.dart';
@@ -49,6 +50,7 @@ class _CardScreenState extends State<CardScreen> {
   late Album _album = widget.album;
   ui.Image? _cover;
   ui.Image? _logo;
+  ui.Image? _snap;
   bool _busy = false;
   String? _error;
   String? _note;
@@ -56,13 +58,84 @@ class _CardScreenState extends State<CardScreen> {
   @override
   void initState() {
     super.initState();
-    _loadCover();
+    if (_album.isGame) {
+      _loadGame();
+    } else {
+      _loadCover();
+    }
     _loadLogo();
     _note = widget.note;
-    if (widget.fresh && _album.tracks.isEmpty) {
+    if (widget.fresh && _album.isGame) {
+      _note = null; // _loadGame says when there is no picture
+    } else if (widget.fresh && _album.tracks.isEmpty) {
       _note = _album.title.isEmpty
           ? 'The link works, but nothing was found out about it. Add the name and the songs under Edit.'
           : 'The track list was not found. Add it under Edit.';
+    }
+  }
+
+  /// Shows a game's pictures. What the card has not got yet, the box art, the screenshot and the
+  /// facts, is looked for and kept with the card.
+  Future<void> _loadGame() async {
+    final bool noCover = _album.coverUrl.isEmpty;
+    if (!noCover) {
+      _loadCover();
+    }
+    // A year alone comes from the MiSTer.
+    if (_album.snapUrl.isNotEmpty || _album.facts.length > 1) {
+      _loadSnap();
+      if (!noCover) {
+        return;
+      }
+    }
+    final String cover = noCover ? await GameArt.shared.find(_album.link) : _album.coverUrl;
+    if (mounted && noCover) {
+      if (cover.isEmpty) {
+        setState(() => _note = 'No box art was found for this game. Set an image address under Edit.');
+      } else {
+        await _keep(_album.copyWith(coverUrl: cover));
+        _loadCover();
+      }
+    }
+    if (!mounted || _album.snapUrl.isNotEmpty || _album.facts.length > 1) {
+      return;
+    }
+    final (String snap, Map<String, String> facts) = await (
+      GameArt.shared.findSnap(_album.link, cover: cover),
+      GameArt.shared.facts(_album.link),
+    ).wait;
+    if (!mounted || (snap.isEmpty && facts.isEmpty)) {
+      return;
+    }
+    // Cards from before the facts had them in a sentence.
+    final bool sentence = RegExp(r'^A game for .* from \d{4}\.$').hasMatch(_album.about);
+    await _keep(_album.copyWith(
+      snapUrl: snap,
+      facts: facts.isEmpty ? _album.facts : facts,
+      about: sentence ? '' : _album.about,
+    ));
+    await _loadSnap();
+  }
+
+  Future<void> _keep(Album album) async {
+    if (!mounted || !widget.controller.cards.any((Album a) => a.link == album.link)) {
+      return; // removed meanwhile
+    }
+    setState(() => _album = album);
+    await widget.controller.saveCard(album);
+  }
+
+  Future<void> _loadSnap() async {
+    ui.Image? image;
+    if (_album.snapUrl.isNotEmpty) {
+      try {
+        image = await decodeImage(await AlbumLookup().cover(_album.snapUrl));
+      } catch (_) {
+        // The back does without.
+      }
+    }
+    if (mounted) {
+      setState(() => _snap = image);
     }
   }
 
@@ -90,6 +163,9 @@ class _CardScreenState extends State<CardScreen> {
 
   /// The service logo is optional: without the file the service's name is printed.
   Future<void> _loadLogo() async {
+    if (_album.isGame) {
+      return;
+    }
     final String asset = _album.service.logoAsset(_album.ground);
     try {
       final ByteData data = await rootBundle.load(asset);
@@ -102,7 +178,7 @@ class _CardScreenState extends State<CardScreen> {
     }
   }
 
-  CardArt get _art => CardArt(album: _album, cover: _cover, logo: _logo);
+  CardArt get _art => CardArt(album: _album, cover: _cover, logo: _logo, snap: _snap);
 
   String _fileName(String side) {
     final String base = _album.title.replaceAll(RegExp(r'[^A-Za-z0-9 _-]'), '').trim();
@@ -140,6 +216,7 @@ class _CardScreenState extends State<CardScreen> {
       return;
     }
     final bool coverChanged = edited.coverUrl != _album.coverUrl;
+    final bool snapChanged = edited.snapUrl != _album.snapUrl;
     setState(() {
       _album = edited;
       _note = null;
@@ -147,6 +224,9 @@ class _CardScreenState extends State<CardScreen> {
     await widget.controller.saveCard(edited);
     if (coverChanged) {
       await _loadCover();
+    }
+    if (snapChanged) {
+      await _loadSnap();
     }
   }
 
@@ -169,7 +249,7 @@ class _CardScreenState extends State<CardScreen> {
     try {
       await widget.controller.client.play(_album.link);
       if (mounted) {
-        setState(() => _note = 'Starting on the speakers.');
+        setState(() => _note = _album.isGame ? 'Starting on the MiSTer.' : 'Starting on the speakers.');
       }
     } on DeckException catch (e) {
       if (mounted) {
@@ -182,6 +262,18 @@ class _CardScreenState extends State<CardScreen> {
   }
 
   Future<void> _remove() async {
+    final bool? sure = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => FoxDialog(
+        title: 'Remove this card?',
+        text: '${_album.title.isEmpty ? 'Its design' : _album.title} is removed from the app. A card you already printed still works.',
+        no: 'Keep',
+        yes: 'Remove',
+      ),
+    );
+    if (sure != true) {
+      return;
+    }
     await widget.controller.removeCard(_album);
     if (mounted) {
       Navigator.of(context).pop();
@@ -247,7 +339,7 @@ class _CardScreenState extends State<CardScreen> {
             IndexRow(
               index: 1,
               title: 'Program a card',
-              detail: '${_album.service.label} ${_album.kind}',
+              detail: '${_album.source} ${_album.kind}',
               onTap: () => Navigator.of(context).push(
                 FoxFadeRoute<void>(ProgramScreen(controller: widget.controller, album: _album)),
               ),
@@ -279,7 +371,9 @@ class _CardScreenState extends State<CardScreen> {
             IndexRow(
               index: 4,
               title: 'Play now',
-              detail: room.isEmpty ? 'No room chosen on the device' : room,
+              detail: _album.isGame
+                  ? 'On the MiSTer, through the Tap Deck'
+                  : (room.isEmpty ? 'No room chosen on the device' : room),
               onTap: _busy ? null : _playNow,
             ),
             const Hairline(),

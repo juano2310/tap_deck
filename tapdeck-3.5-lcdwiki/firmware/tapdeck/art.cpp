@@ -19,11 +19,11 @@ struct Job {
   ReadFn read; void* rctx;
   PushFn push; void* pctx;
   bool stop;
-  int x, y, T;
+  int x, y, tw, th;      // where the picture goes, and how large it gets there
   int dw, dh;            // decoded size after TJpgDec's own 1/2, 1/4, 1/8 step
   int16_t* mapX; int16_t* mapY;   // source column/row -> target column/row, -1 outside the crop
   uint8_t* cntX; uint8_t* cntY;   // how many source columns/rows land on each target
-  // One line of T sums per open target row, 10 bits each of R, G, B (6-bit samples). Each line
+  // One line of tw sums per open target row, 10 bits each of R, G, B (6-bit samples). Each line
   // is a piece of memory of its own: beside Bluetooth the board without extra memory seldom has
   // 14 KB in one piece, and a cover that found none was not drawn at all. They are whole words, so
   // they lie in memory nothing else can use (spare.h).
@@ -50,7 +50,7 @@ size_t input(JDEC* jd, uint8_t* buf, size_t n) {
 void emitRow(Job* j, int ty) {
   volatile uint32_t* a = j->acc[ty % j->win];
   int ny = j->cntY[ty];
-  for (int tx = 0; tx < j->T; tx++) {
+  for (int tx = 0; tx < j->tw; tx++) {
     int n = ny * j->cntX[tx];
     if (n <= 0) { j->row[tx] = gfx::BG; a[tx] = 0; continue; }
     uint32_t v = a[tx];
@@ -58,7 +58,7 @@ void emitRow(Job* j, int ty) {
     j->row[tx] = (uint16_t)(((r >> 1) << 11) | (g << 5) | (b >> 1));
     a[tx] = 0;
   }
-  if (!j->stop && !j->push(j->pctx, j->x, j->y + ty, j->T, 1, j->row)) j->stop = true;
+  if (!j->stop && !j->push(j->pctx, j->x, j->y + ty, j->tw, 1, j->row)) j->stop = true;
 }
 
 int outputDown(JDEC* jd, void* bitmap, JRECT* rc) {
@@ -66,8 +66,8 @@ int outputDown(JDEC* jd, void* bitmap, JRECT* rc) {
   // rows above this block's row of blocks are complete: draw them and free their slots
   if (rc->top < j->dh) {
     int done = j->mapY[rc->top];
-    if (done < 0) done = (rc->top * 2 < j->dh) ? 0 : j->T;
-    while (j->nextRow < done && j->nextRow < j->T) emitRow(j, j->nextRow++);
+    if (done < 0) done = (rc->top * 2 < j->dh) ? 0 : j->th;
+    while (j->nextRow < done && j->nextRow < j->th) emitRow(j, j->nextRow++);
   }
   const uint8_t* p = (const uint8_t*)bitmap;
   for (int sy = rc->top; sy <= rc->bottom; sy++) {
@@ -88,11 +88,11 @@ int outputUp(JDEC* jd, void* bitmap, JRECT* rc) {
   const uint8_t* base = (const uint8_t*)bitmap;
   int bw = rc->right - rc->left + 1;
   // mapX/mapY hold, for each target column/row, the source column/row it shows
-  for (int ty = 0; ty < j->T; ty++) {
+  for (int ty = 0; ty < j->th; ty++) {
     int sy = j->mapY[ty];
     if (sy < rc->top || sy > rc->bottom) continue;
     int n = 0, first = -1;
-    for (int tx = 0; tx < j->T; tx++) {
+    for (int tx = 0; tx < j->tw; tx++) {
       int sx = j->mapX[tx];
       if (sx < rc->left || sx > rc->right) continue;
       const uint8_t* p = base + 3 * ((sy - rc->top) * bw + (sx - rc->left));
@@ -104,12 +104,28 @@ int outputUp(JDEC* jd, void* bitmap, JRECT* rc) {
   return 1;
 }
 
+// The ground on both sides of a picture that is not square, or above and below it.
+void drawMargins(Job* j, int x, int y, int size) {
+  for (int i = 0; i < size; i++) j->row[i] = gfx::BG;
+  int left = j->x - x, right = size - left - j->tw, above = j->y - y;
+  for (int i = 0; i < size && !j->stop; i++) {
+    bool ok = true;
+    if (i < above || i >= above + j->th) ok = j->push(j->pctx, x, y + i, size, 1, j->row);
+    else {
+      if (left) ok = j->push(j->pctx, x, y + i, left, 1, j->row);
+      if (ok && right) ok = j->push(j->pctx, j->x + j->tw, y + i, right, 1, j->row);
+    }
+    if (!ok) j->stop = true;
+  }
+}
+
 }  // namespace
 
-int drawJpeg(ReadFn read, void* ctx, PushFn push, void* pushCtx, int x, int y, int size) {
+int drawJpeg(ReadFn read, void* ctx, PushFn push, void* pushCtx, int x, int y, int size, bool whole) {
   Job j;
   memset(&j, 0, sizeof(j));
-  j.read = read; j.rctx = ctx; j.push = push; j.pctx = pushCtx; j.x = x; j.y = y; j.T = size;
+  j.read = read; j.rctx = ctx; j.push = push; j.pctx = pushCtx;
+  j.x = x; j.y = y; j.tw = j.th = size;
   void* work = malloc(TJPGD_WORKSPACE_SIZE);
   JDEC jd;
   if (!work) return -1;
@@ -118,12 +134,23 @@ int drawJpeg(ReadFn read, void* ctx, PushFn push, void* pushCtx, int x, int y, i
 
   int scale = 0;
   for (int s = 3; s >= 0; s--) {
-    if ((int)(jd.width >> s) >= size && (int)(jd.height >> s) >= size) { scale = s; break; }
+    bool wide = (int)(jd.width >> s) >= size, high = (int)(jd.height >> s) >= size;
+    if (whole ? wide || high : wide && high) { scale = s; break; }
   }
   j.dw = jd.width >> scale;
   j.dh = jd.height >> scale;
-  int side = j.dw < j.dh ? j.dw : j.dh;     // square crop from the centre
-  int ox = (j.dw - side) / 2, oy = (j.dh - side) / 2;
+  int shorter = j.dw < j.dh ? j.dw : j.dh, longer = j.dw < j.dh ? j.dh : j.dw;
+  int side = whole ? longer : shorter;      // the one that gets as long as the square
+  int sw = shorter, sh = shorter;           // the part of the picture that is shown: a square from its centre
+  if (whole) {
+    sw = j.dw;
+    sh = j.dh;
+    j.tw = (sw * size + side - 1) / side;   // rounded up: see acc for how many pixels may land on one
+    j.th = (sh * size + side - 1) / side;
+    j.x += (size - j.tw) / 2;
+    j.y += (size - j.th) / 2;
+  }
+  int ox = (j.dw - sw) / 2, oy = (j.dh - sh) / 2;
   j.down = side >= size && side < size * 4;
   j.row = (uint16_t*)malloc(size * sizeof(uint16_t));
   bool ok = j.row != nullptr;
@@ -144,12 +171,12 @@ int drawJpeg(ReadFn read, void* ctx, PushFn push, void* pushCtx, int x, int y, i
     }
     if (ok) {
       for (int s = 0; s < j.dw; s++) {
-        int t = (s < ox || s >= ox + side) ? -1 : (int)((long)(s - ox) * size / side);
+        int t = (s < ox || s >= ox + sw) ? -1 : (int)((long)(s - ox) * j.tw / sw);
         j.mapX[s] = (int16_t)t;
         if (t >= 0) j.cntX[t]++;
       }
       for (int s = 0; s < j.dh; s++) {
-        int t = (s < oy || s >= oy + side) ? -1 : (int)((long)(s - oy) * size / side);
+        int t = (s < oy || s >= oy + sh) ? -1 : (int)((long)(s - oy) * j.th / sh);
         j.mapY[s] = (int16_t)t;
         if (t >= 0) j.cntY[t]++;
       }
@@ -160,15 +187,16 @@ int drawJpeg(ReadFn read, void* ctx, PushFn push, void* pushCtx, int x, int y, i
     ok = j.mapX && j.mapY;
     if (ok)
       for (int t = 0; t < size; t++) {
-        j.mapX[t] = (int16_t)(ox + (long)t * side / size);
-        j.mapY[t] = (int16_t)(oy + (long)t * side / size);
+        if (t < j.tw) j.mapX[t] = (int16_t)(ox + (long)t * sw / j.tw);
+        if (t < j.th) j.mapY[t] = (int16_t)(oy + (long)t * sh / j.th);
       }
   }
 
   if (ok) {
+    if (whole) drawMargins(&j, x, y, size);
     rcode = jd_decomp(&jd, j.down ? outputDown : outputUp, (uint8_t)scale);
     if (rcode == JDR_OK && j.down)
-      while (j.nextRow < size) emitRow(&j, j.nextRow++);
+      while (j.nextRow < j.th) emitRow(&j, j.nextRow++);
   } else {
     rcode = -1;
   }

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tap Deck. Albums you can hold.</title>
-<meta name="description" content="Tap Deck plays an album on your Sonos speakers when you tap its card. A touchscreen, an NFC reader and a 3D-printed case that you build yourself.">
+<meta name="description" content="Tap Deck plays an album on your Sonos speakers when you tap its card, or a game on your MiSTer. A touchscreen, an NFC reader and a 3D-printed case that you build yourself.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0a0a09">
 <link rel="canonical" href="%SITE_URL%">
@@ -39,6 +39,7 @@
     <ul class="fox-sitenav__links">
       <li><a href="#demo">Demo</a></li>
       <li><a href="#cards">Cards</a></li>
+      <li><a href="#games">Games</a></li>
       <li><a href="#hardware">Hardware</a></li>
       <li><a href="#build">Build</a></li>
       <li><a href="#firmware">Firmware</a></li>
@@ -61,9 +62,9 @@
       </div>
     </div>
     <div class="fox-hero__body">
-      <span class="fox-label">NFC album player for Sonos</span>
+      <span class="fox-label">NFC card player for Sonos and MiSTer</span>
       <h1 class="fox-display" id="hero-title">Albums you<br>can hold.</h1>
-      <p class="hero__lede">Tap a card and the album starts on your speakers. Leave the card on the ledge while it plays.</p>
+      <p class="hero__lede">Tap a card and the album starts on your speakers. Leave the card on the ledge while it plays. Game cards start a game on your MiSTer.</p>
       <a class="fox-button fox-button--filled" href="#demo">Try it</a>
     </div>
   </section>
@@ -89,7 +90,7 @@
     <div class="fox-feature__text">
       <h2 class="fox-display" id="cards-title">Make the cards.</h2>
       <div>
-        <p>Paste an album's share link into the app. It finds the cover, the artist and the songs, and lays out both sides of the card for printing.</p>
+        <p>Find an album or a playlist in the app, or paste its share link. The app gets the cover, the artist and the songs, and lays out both sides of the card for printing.</p>
       </div>
       <span class="fox-label">54 by 85.6 mm, front and back, 600 dpi</span>
     </div>
@@ -98,10 +99,29 @@
     </div>
   </section>
   <ol class="rows" aria-label="How a card is made">
-    <li class="fox-index-row fox-index-row--static"><span class="fox-index-row__num">01</span><span class="fox-index-row__main"><span class="fox-index-row__title">Paste a link.</span><span class="fox-index-row__detail">Spotify, Apple Music, Tidal or Deezer</span></span></li>
+    <li class="fox-index-row fox-index-row--static"><span class="fox-index-row__num">01</span><span class="fox-index-row__main"><span class="fox-index-row__title">Find the album.</span><span class="fox-index-row__detail">Spotify, Apple Music, Tidal or Deezer</span></span></li>
     <li class="fox-index-row fox-index-row--static"><span class="fox-index-row__num">02</span><span class="fox-index-row__main"><span class="fox-index-row__title">Print both sides.</span><span class="fox-index-row__detail">Two pictures, sized for a UV printer</span></span></li>
     <li class="fox-index-row fox-index-row--static"><span class="fox-index-row__num">03</span><span class="fox-index-row__main"><span class="fox-index-row__title">Write the card.</span><span class="fox-index-row__detail">With the phone app, or on the device's reader</span></span></li>
   </ol>
+
+  <section class="fox-feature" id="games" aria-labelledby="games-title">
+    <div class="fox-feature__text">
+      <h2 class="fox-display" id="games-title">Games too.</h2>
+      <div>
+        <p>A card can start a game on a MiSTer FPGA. Tap it, and the game comes up on the TV while the Tap Deck shows what is running, with a key to stop it.</p>
+        <p>The phone app searches the games on your MiSTer and makes the card: box art on the front, a screenshot and the facts on the back. The card also works on an ordinary Zaparoo reader.</p>
+        <p>The MiSTer has to be on the same Wi-Fi, with <a href="https://zaparoo.org/">Zaparoo Core</a> running.</p>
+      </div>
+      <a class="fox-action" href="https://github.com/juano2310/tap_deck/tree/main#games-on-a-mister">Set up games</a>
+    </div>
+    <div class="fox-media fox-media--16x9">
+      <picture>
+          <source type="image/avif" srcset="img/game-cards-960.avif 960w, img/game-cards-1600.avif 1600w" sizes="(min-width: 720px) 58vw, 100vw">
+          <source type="image/webp" srcset="img/game-cards-960.webp 960w, img/game-cards-1600.webp 1600w" sizes="(min-width: 720px) 58vw, 100vw">
+          <img src="img/game-cards-1600.webp" width="1600" height="900" alt="Both sides of a card for a made-up game, Paper Pilot. The front has the box art, the title and the system. The back has a screenshot, the developer, publisher, genre and players, and a note about the controls." loading="lazy" decoding="async">
+        </picture>
+    </div>
+  </section>
   <div class="actions"><a class="fox-button" href="app/" data-app>Open the app</a></div>
   <p class="covers-note" id="covers-note" hidden></p>
 
@@ -179,6 +199,7 @@
       <div><dt>Reader</dt><dd>PN532, 13.56 MHz</dd></div>
       <div><dt>Cards</dt><dd>NTAG213, 215 or 216, credit card size</dd></div>
       <div><dt>Music</dt><dd>Spotify, Apple Music, Tidal or Deezer, from the account in your Sonos app</dd></div>
+      <div><dt>Games</dt><dd>On a MiSTer FPGA with Zaparoo Core. Off until you turn it on</dd></div>
       <div><dt>Network</dt><dd>Wi-Fi, straight to the speakers. No server in between</dd></div>
       <div><dt>Updates</dt><dd>Over Wi-Fi or Bluetooth, from the app</dd></div>
       <div><dt>Power</dt><dd>USB-C, at the back</dd></div>
@@ -206,6 +227,7 @@
       <div><dt>2.8 inch</dt><dd>The firmware starts on the board. The reader, the touch keys and a speaker have not been tried on it yet.</dd></div>
       <div><dt>3.5 inch</dt><dd>Both firmwares build. Neither has run on a board.</dd></div>
       <div><dt>Updates, Bluetooth</dt><dd>Run in tests on a PC. Not yet on a board.</dd></div>
+      <div><dt>Games</dt><dd>New. Tried with Zaparoo Core 2.24 on one MiSTer.</dd></div>
       <div><dt>App</dt><dd>The web and Android builds are made by GitHub Actions. The iPhone build has not been made.</dd></div>
     </dl>
   </section>
@@ -243,13 +265,14 @@
 <footer class="fox-footer">
   <div class="footer__lead">
     <span class="fox-wordmark">%MARK%Tap Deck</span>
-    <p>An NFC album player for Sonos that you build yourself.</p>
+    <p>An NFC card player for Sonos and MiSTer that you build yourself.</p>
     <p>By <a href="https://rissodesign.com/">Risso Design</a></p>
   </div>
   <ul class="fox-footer__col">
     <li class="fox-label">On this page</li>
     <li><a href="#demo">Demo</a></li>
     <li><a href="#cards">Cards</a></li>
+    <li><a href="#games">Games</a></li>
     <li><a href="#hardware">Hardware</a></li>
     <li><a href="#build">Build</a></li>
     <li><a href="#firmware">Firmware</a></li>
@@ -270,7 +293,7 @@
     <li><a href="app/" data-app>Open the app</a></li>
     <li><a href="https://rissodesign.com/">Risso Design</a></li>
   </ul>
-  <p class="fox-footer__legal fox-label">Tap Deck is an independent project. Sonos, Spotify, Apple Music, Tidal and Deezer are trademarks of their owners. The album covers come from Apple Music and belong to their owners.</p>
+  <p class="fox-footer__legal fox-label">Tap Deck is an independent project, and so are MiSTer FPGA and Zaparoo. Sonos, Spotify, Apple Music, Tidal and Deezer are trademarks of their owners. The album covers come from Apple Music and belong to their owners.</p>
 </footer>
 </body>
 </html>

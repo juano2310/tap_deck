@@ -7,6 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'model/album.dart';
 import 'services/deck_client.dart';
 
+/// Which of the saved cards the list shows.
+enum CardFilter { all, music, games }
+
 /// The saved cards and the link to the device. Screens listen to it.
 class AppController extends ChangeNotifier {
   /// [open] makes the link to an address; tests bring their own.
@@ -17,13 +20,49 @@ class AppController extends ChangeNotifier {
   static const String _cardsKey = 'cards';
   static const String _hostKey = 'deckHost';
   static const String _serviceKey = 'service';
+  static const String _misterKey = 'mister';
   static const String defaultHost = 'tapdeck.local';
 
   List<Album> cards = <Album>[];
+
+  CardFilter _filter = CardFilter.all;
+
+  /// There is something to choose between only while there are cards of both kinds.
+  bool get mixed => cards.any((Album a) => a.isGame) && cards.any((Album a) => !a.isGame);
+
+  CardFilter get filter => mixed ? _filter : CardFilter.all;
+
+  List<Album> get shownCards => switch (filter) {
+        CardFilter.all => cards,
+        CardFilter.music => cards.where((Album a) => !a.isGame).toList(),
+        CardFilter.games => cards.where((Album a) => a.isGame).toList(),
+      };
+
+  void setFilter(CardFilter choice) {
+    _filter = choice;
+    notifyListeners();
+  }
+
   String host = defaultHost;
 
   /// Where new cards play from: the last choice made.
   MusicService service = MusicService.spotify;
+
+  /// The MiSTer's address as typed in the app, empty when none was.
+  String _mister = '';
+
+  /// Where games are searched: the address typed here, or else the one the device has.
+  String get misterAddress => _mister.isNotEmpty ? _mister : (deck?.mister ?? '');
+
+  Future<void> setMister(String address) async {
+    final String clean = DeckClient.cleanHost(address);
+    if (clean == misterAddress) {
+      return;
+    }
+    _mister = clean;
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_misterKey, clean);
+  }
 
   /// Last status the device gave, null until it has answered.
   DeckStatus? deck;
@@ -65,6 +104,7 @@ class AppController extends ChangeNotifier {
   Future<void> load() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     host = prefs.getString(_hostKey) ?? defaultHost;
+    _mister = prefs.getString(_misterKey) ?? '';
     final String? played = prefs.getString(_serviceKey);
     service = MusicService.values.firstWhere((MusicService s) => s.name == played, orElse: () => service);
     final String? raw = prefs.getString(_cardsKey);

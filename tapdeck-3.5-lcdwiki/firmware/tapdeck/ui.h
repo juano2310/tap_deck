@@ -7,10 +7,11 @@
 
 namespace ui {
 
-enum Screen : uint8_t { BOOT, SETUP, IDLE, PLAYING, ROOMS, WRITE, MESSAGE, PAIR, UPDATE };
+enum Screen : uint8_t { BOOT, SETUP, IDLE, PLAYING, ROOMS, WRITE, MESSAGE, PAIR, UPDATE, GAME };
 enum Transport : uint8_t { STOPPED, RUNNING, PAUSED, LOADING };
 enum Status : uint8_t { ST_OFF, ST_OK, ST_ALERT, ST_MUTED };
-enum Action : uint8_t { A_NONE, A_PREV, A_TOGGLE, A_NEXT, A_OPEN_ROOMS, A_PICK_ROOM, A_BACK, A_CANCEL };
+enum Action : uint8_t { A_NONE, A_PREV, A_TOGGLE, A_NEXT, A_OPEN_ROOMS, A_PICK_ROOM, A_BACK, A_CANCEL,
+                        A_SHOW_GAME, A_SHOW_MUSIC, A_STOP_GAME };
 
 struct Event {
   Action action = A_NONE;
@@ -23,11 +24,14 @@ struct Model {
   Status status = ST_MUTED;
   std::string statusText = "Starting";
   // device
-  std::string room;        // selected room
+  bool gamesOnly = false;  // it is for games only: there are no rooms, and no music
+  std::string room;        // selected room; the MiSTer's address when it is for games only
   std::string address;     // "tapdeck.local  192.168.1.57"
   std::string apName, apPage;
-  // now playing
+  // now playing: a song, or on the Game screen the game, its system and where it runs
   std::string title, artist, album;
+  bool otherRuns = false;  // a game runs behind the music, or music plays behind the game
+  bool stopSure = false;   // Stop was tapped once and asks if you are sure
   Transport transport = STOPPED;
   int position = 0, duration = 0;   // seconds
   bool volumeShown = false;         // the knob is being turned: the volume stands where the title was
@@ -45,7 +49,7 @@ struct Model {
   std::string messageTag, messageHead, messageLine1, messageLine2;
 };
 
-// Album cover square on the Playing screen. The network task draws into it.
+// Cover square on the Playing and Game screens. The network task and the game task draw into it.
 constexpr int ART_X = 16, ART_Y = 12, ART_SIZE = 288;
 // Changes every time the cover area was wiped; a cover drawn for an older value is stale.
 int artEpoch();

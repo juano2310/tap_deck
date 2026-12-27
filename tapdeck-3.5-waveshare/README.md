@@ -73,7 +73,7 @@ Only `board.cpp`, `board.h` and `config.h` differ from the LCDwiki version, apar
 
 Checked on a PC: plate, module, brackets and screw heads fit the 2.8" body with nothing touching, also on
 the way in; the parts print without supports, in the STL and in Bambu Studio's toolpaths; the link and
-card tests pass; the firmware compiles (54 % of the program space). Not checked: anything on real
+card tests pass; the firmware compiles (55 % of the program space). Not checked: anything on real
 hardware.
 
 ## Source

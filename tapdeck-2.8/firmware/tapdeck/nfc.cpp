@@ -142,7 +142,8 @@ bool present(uint8_t* uid, uint8_t& uidLen) {
   return true;
 }
 
-Result readLink(std::string& link) {
+Result readCard(ndef::Kind& kind, std::string& text) {
+  kind = ndef::NOTHING;
   if (sak != 0x00) return NOT_SUPPORTED;                       // not an NTAG / Ultralight family card
   std::vector<uint8_t> mem;
   uint8_t block[16];
@@ -165,27 +166,29 @@ Result readLink(std::string& link) {
     if (!readPages(page, block)) return FAILED;
     mem.insert(mem.end(), block, block + 16);
   }
-  return ndef::firstUri(mem.data() + off, len, link) ? OK : EMPTY;
+  kind = ndef::content(mem.data() + off, len, text);
+  return kind != ndef::NOTHING ? OK : EMPTY;
 }
 
-Result writeLink(const std::string& link, int& used, int& capacity) {
+Result writeCard(bool game, const std::string& text, int& used, int& capacity) {
   used = capacity = 0;
   if (sak != 0x00) return NOT_SUPPORTED;
   uint8_t block[16];
   if (!readPages(3, block)) return FAILED;
   if (block[0] != 0xE1) return NOT_SUPPORTED;                  // not NDEF formatted
   capacity = block[2] * 8;
-  std::vector<uint8_t> tlv = ndef::buildUriTlv(link);
+  std::vector<uint8_t> tlv = game ? ndef::buildTextTlv(text) : ndef::buildUriTlv(text);
   used = (int)tlv.size();
   if (used > capacity) return TOO_SMALL;
   for (size_t i = 0; i < tlv.size(); i += 4) {
     if (!writePage((uint8_t)(4 + i / 4), tlv.data() + i)) return FAILED;
   }
   std::string check;
+  ndef::Kind kind;
   // the tag has to be selected again before it is read back
   uint8_t uid[10], uidLen = 0;
   if (!present(uid, uidLen)) return FAILED;
-  return (readLink(check) == OK && check == link) ? OK : FAILED;
+  return (readCard(kind, check) == OK && check == text) ? OK : FAILED;
 }
 
 bool busWrite(uint8_t address, const uint8_t* data, uint8_t n) {
