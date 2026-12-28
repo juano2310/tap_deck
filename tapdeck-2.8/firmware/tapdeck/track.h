@@ -2,9 +2,18 @@
 // Plain C++, also built on the host for tests.
 #pragma once
 #include <stddef.h>
+#include <stdint.h>
 #include <string>
 
 namespace sonos {
+
+// What a room plays from. The songs of a queue have names, covers and a place in it. The others are
+// just on: there is nothing to skip to, and the speaker says little about them.
+enum Source : uint8_t { QUEUE, LINE_IN, TV, RADIO };
+const char* sourceLabel(Source s);          // "Line-in"; empty for the queue
+
+// Stands in the cover's place. The order is that of the drawings in assets/icons/icons.py.
+enum class Icon : uint8_t { NONE, AMP, TURNTABLE, DISC, TV, RADIO, COMPUTER, PHONE };
 
 struct Track {
   std::string title, artist, album;
@@ -12,10 +21,17 @@ struct Track {
   std::string artPath;
   int duration = 0, position = 0, number = 0;   // seconds, seconds, place in the queue
   bool follows = false;     // this speaker plays what another one tells it to: it was grouped
+  Source source = QUEUE;
+  std::string sourceUri;    // the address of what plays, unless it is from the queue
+  Icon icon = Icon::NONE;   // for what often has no cover
 };
 
 // Fills in the names and the cover from the description of a track (DIDL-Lite) and its address.
 void readTrack(const std::string& didl, const std::string& uri, Track& t);
+// Adds what has to be asked for apart, once readTrack() is done: the name of a line-in or a radio
+// station, the room the line-in or the TV is in, and Sonos's name for the icon that was chosen for
+// the line-in ("Turntable"). Any of them may be empty.
+void nameTrack(Track& t, const std::string& name, const std::string& room, const std::string& icon);
 // "PLAYING" -> 1. The numbers are those of status() in sonos.h; -1 when it is none of them.
 int transportState(const std::string& name);
 

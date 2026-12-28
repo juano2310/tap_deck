@@ -27,7 +27,7 @@ struct Drawn {
   bool valid = false;
   Screen screen = BOOT;
   std::string a, b, c, d;   // text shown in the screen's changing regions
-  int n1 = -1, n2 = -1, n3 = -1;
+  int n1 = -1, n2 = -1, n3 = -1, icon = 0;
   int pressed = -1;
 };
 Drawn drawn;
@@ -217,13 +217,17 @@ void drawIdle(const Model& m, bool full) {
 void drawPlaying(const Model& m, bool full) {
   const bool game = m.screen == GAME;
   if (game && drawn.a != m.title) full = true;       // another game: the old one's cover goes at once
+  if (drawn.icon != m.icon || drawn.d != m.source) full = true;     // the same when a line-in begins or ends
   if (full) {
     // the cover area is wiped here; the network task or the game task repaints it
     g_artEpoch++;
     clear(0, 312);
+    const char icon[] = {(char)0xEE, (char)0x84, (char)(0x7F + m.icon), 0};      // U+E100 is the first, see tools/mkfonts.py
+    const std::string& legend = game ? m.artist : m.icon ? m.source : m.album;
     for (int y = 0; y < ART_SIZE; y += 48) {
       Strip s(ART_X, ART_Y + y, ART_SIZE, 48, SURFACE);
-      if (y == ART_SIZE - 48) s.text(fontBody, ART_X + M, ART_Y + ART_SIZE - 18, (game ? m.artist : m.album).c_str(), MUTED, ART_SIZE - 2 * M);
+      if (m.icon) s.text(fontIcon, ART_X + (ART_SIZE - fontIcon.px) / 2, ART_Y + ART_SIZE / 2, icon, TEXT);
+      if (y == ART_SIZE - 48) s.text(fontBody, ART_X + M, ART_Y + ART_SIZE - 18, legend.c_str(), MUTED, ART_SIZE - 2 * M);
       s.push();
     }
   }
@@ -267,14 +271,14 @@ void drawPlaying(const Model& m, bool full) {
     }
     s.push();
   }
-  const int keys = game ? 10 + m.otherRuns * 2 + m.stopSure : (int)m.transport;
+  const int keys = game ? 10 + m.otherRuns * 2 + m.stopSure : m.transport + 4 * !m.skips;
   if (full || drawn.n2 != keys || drawn.pressed != pressed) {
     const char* mid = m.transport == RUNNING ? "Pause" : m.transport == LOADING ? "Loading" : "Play";
     if (game) softKeys(m.otherRuns ? "Music" : "", m.stopSure ? "Sure?" : "Stop", "", pressed, m.stopSure ? ALERT : TEXT);
-    else softKeys("\u2039", mid, "\u203A", pressed, m.transport == LOADING ? MUTED : TEXT);
+    else softKeys(m.skips ? "\u2039" : "", mid, m.skips ? "\u203A" : "", pressed, m.transport == LOADING ? MUTED : TEXT);
   }
   drawn.n3 = vol;
-  drawn.a = m.title; drawn.b = m.artist; drawn.c = m.album; drawn.n1 = bar; drawn.n2 = keys;
+  drawn.a = m.title; drawn.b = m.artist; drawn.c = m.album; drawn.d = m.source; drawn.icon = m.icon; drawn.n1 = bar; drawn.n2 = keys;
 }
 
 void drawRooms(const Model& m, bool full) {
@@ -385,8 +389,10 @@ int targetAt(const Model& m, int x, int y) {
   switch (m.screen) {
     case IDLE:
       return (!m.gamesOnly && y >= IDLE_ROW_Y && y < IDLE_ROW_Y + ROW_H) ? 0 : -1;
-    case PLAYING:
-      return (y >= KEYS_Y - 4) ? x * 3 / W : m.otherRuns ? 3 : -1;
+    case PLAYING: {
+      int t = (y >= KEYS_Y - 4) ? x * 3 / W : m.otherRuns ? 3 : -1;
+      return (m.skips || t == 1 || t == 3) ? t : -1;
+    }
     case GAME: {
       int t = (y >= KEYS_Y - 4) ? x * 3 / W : 3;
       return (t == 1 || (m.otherRuns && t != 2)) ? t : -1;

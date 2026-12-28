@@ -8,6 +8,8 @@
 
 Tap an NFC card and the album starts on Sonos. Leave the card on the ledge while it plays. The
 screen shows the cover, the song, the artist and the album, with Previous, Pause or Play, and Next.
+When the room plays a line-in, the TV or a radio station, it shows the name of that, with an icon
+where there is no cover.
 A card can also start a [game on a MiSTer](#games-on-a-mister).
 
 | | [tapdeck-2.8](tapdeck-2.8) | [tapdeck-3.5-lcdwiki](tapdeck-3.5-lcdwiki) | [tapdeck-3.5-waveshare](tapdeck-3.5-waveshare) |
@@ -22,7 +24,7 @@ A card can also start a [game on a MiSTer](#games-on-a-mister).
 Each version has its own firmware, case and print files. Shared by all:
 
     app/       Flutter app for Android, iOS and the web: designs the cards, writes them, sets the device up
-    assets/    Fonts (Inter, JetBrains Mono, both OFL) and the made-up demo album
+    assets/    Fonts (Inter, JetBrains Mono, both OFL), the logo, the icons and the made-up demo album
 
 Every push that touches `app/` builds the Android app: open the run under Actions and download
 `tap-deck-android`.

@@ -38,7 +38,14 @@ bool eventWaits();                        // one is there to be read
 // the lengths. False when it did not answer; an empty list when there are none.
 bool queue(const std::string& ip, int from, int count, std::vector<Track>& out);
 
-bool command(const std::string& ip, const char* action);     // Play, Pause, Next, Previous
+// The name of a line-in, as given in the Sonos app, or of the radio station that plays. `ip` is the
+// speaker the line-in is on, or the one that plays the station. `icon`: see nameTrack(). False when
+// it did not answer.
+bool sourceName(const std::string& ip, Source source, std::string& name, std::string& icon);
+
+// Play, Pause, Next, Previous. What the speaker refuses to pause is stopped: a line-in and some
+// stations do not have Pause among the actions it lists.
+bool command(const std::string& ip, const char* action);
 
 // Turns the volume of the whole group up or down by `change` (it runs from 0 to 100) and gives what
 // it is then. `first`: the start of a new turn of the knob. The speaker then notes how loud each

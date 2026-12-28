@@ -50,7 +50,32 @@ check "a message cut off" "$(./host zap '{"result":{"mediaName":"Ca')" "cut |||C
 check "tall cover, whole" "$(./host whole ../../../assets/demo/cover.jpg 2 1)" "rc=0 wrong=0, in hundredths: from 25 0, size 50 100"
 check "wide cover, whole" "$(./host whole ../../../assets/demo/cover.jpg 1 2)" "rc=0 wrong=0, in hundredths: from 0 25, size 100 50"
 check "small tall cover, whole" "$(./host whole ../../../assets/demo/cover.jpg 8 4)" "rc=0 wrong=0, in hundredths: from 25 0, size 50 100"
-check "taps on the game and the music" "$(./host taps | sed 's/ $//' | tr '\n' '/')" "- stop - - | music stop - music/prev toggle next - | prev toggle next game/"
+check "taps on the game and the music" "$(./host taps | sed 's/ $//' | tr '\n' '/')" "- stop - - | music stop - music/prev toggle next - | prev toggle next game/- toggle -/"
+
+# Sources other than the queue. An event names a line-in " ", an answer does not describe it at all:
+# the two have to come out the same, or the screen goes back and forth between them.
+LINE="x-rincon-stream:RINCON_000E58AAAAAA01400:0"
+check "line-in, in an event" "$(./host source "$LINE" '<DIDL-Lite><item><dc:title> </dc:title><upnp:class>object.item</upnp:class></item></DIDL-Lite>')" "Line-in|Line-in||||0|amp"
+check "line-in, in an answer" "$(./host source "$LINE" 'NOT_IMPLEMENTED')" "Line-in|Line-in||||0|amp"
+check "line-in with a name" "$(./host source "$LINE" 'NOT_IMPLEMENTED' Turntable Office)" "Line-in|Turntable|Office|||0|turntable"
+check "line-in, its name not known" "$(./host source "$LINE" 'NOT_IMPLEMENTED' '' Office)" "Line-in|Line-in|Office|||0|amp"
+check "TV" "$(./host source 'x-sonos-htastream:RINCON_000E58AAAAAA01400:spdif' 'NOT_IMPLEMENTED' '' Den)" "TV|TV|Den|||0|tv"
+RADIO="x-rincon-mp3radio://example.com/live.mp3"
+radio() { ./host source "$RADIO" "<item><r:streamContent>$1</r:streamContent><upnp:albumArtURI>/a</upnp:albumArtURI><dc:title>live.mp3</dc:title></item>" "$2"; }
+check "radio with a song" "$(radio 'Some Band - A Song - Live' 'Station One')" "Radio|A Song - Live|Some Band|Station One|/a|0|radio"
+check "radio with a song, in fields" "$(radio 'BR P|TYPE=SNG|TITLE A Song|ARTIST Some Band|ALBUM ' 'Station One')" "Radio|A Song|Some Band|Station One|/a|0|radio"
+check "radio that says nothing" "$(radio '' 'Station One')" "Radio|Station One|Radio||/a|0|radio"
+check "radio that connects" "$(radio 'ZPSTR_CONNECTING' 'Station One')" "Radio|Station One|Radio||/a|0|radio"
+check "radio, its name not known" "$(radio '' '')" "Radio|Radio|||/a|0|radio"
+check "a song in a queue is no radio" "$(./host source 'x-sonosapi-hls-static:abc?sid=284' '<dc:title>A Song</dc:title><upnp:albumArtURI>/a</upnp:albumArtURI>')" "|A Song|||/a|1|-"
+check "AirPlay without a title" "$(./host source 'x-sonos-vli:RINCON_000E58AAAAAA01400:2,airplay:abc' '<upnp:albumArtURI>/a</upnp:albumArtURI><dc:title></dc:title>')" "|AirPlay|||/a|1|phone"
+check "AirPlay without a cover" "$(./host source 'x-sonos-vli:RINCON_000E58AAAAAA01400:2,airplay:abc' '<dc:title>A Song</dc:title>')" "|A Song||||1|phone"
+# The icon of a line-in: by its name, else by the icon chosen in the Sonos app.
+icon() { ./host source "$LINE" 'NOT_IMPLEMENTED' "$1" Office "$2" | cut -d'|' -f7; }
+check "icons by name" "$(for n in 'CD Player' 'Apple TV' AppleTV 'My iMac' iPhone 'Chromecast Audio' 'Old Radio' 'Vinyl'; do icon "$n" AudioComponent; done | tr '\n' ' ')" "disc tv tv computer phone phone radio turntable "
+check "icons by the one chosen" "$(for i in Turntable CDPlayer AudioComponent ''; do icon 'Living room set' "$i"; done | tr '\n' ' ')" "turntable disc amp amp "
+check "the name comes first" "$(icon 'CD Player' Turntable)" "disc"
+check "words inside other words" "$(for n in Microphone Machine 'Audio Component'; do icon "$n" ''; done | tr '\n' ' ')" "amp amp amp "
 
 out="${TMPDIR:-/tmp}/tapdeck-screens"
 mkdir -p "$out"

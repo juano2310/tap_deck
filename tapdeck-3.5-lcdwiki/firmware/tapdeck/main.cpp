@@ -272,6 +272,24 @@ static void musicPlays() {
   if (state.messageTag == "Card" && state.messageOk) state.messageUntil = 0;   // "Starting." has done its job
 }
 
+// A line-in or a radio station that was stopped is shown as paused: Play brings it back. Not so the
+// TV: it stops when it is turned off, and Play does not turn it on.
+static int shownAs(int transport, const sonos::Track& t) {
+  return transport == 0 && (t.source == sonos::LINE_IN || t.source == sonos::RADIO) ? 2 : transport;
+}
+
+// The name of the line-in or the station that plays, which the speaker only gives when asked for it.
+// Only the network task uses it.
+static struct {
+  std::string uri;                  // the source the rest is about
+  std::string name, room, icon;
+  uint32_t again = 0;               // when to ask once more, 0 for never
+} source;
+
+static void nameTrack(sonos::Track& t) {
+  if (t.source != sonos::QUEUE && t.sourceUri == source.uri) sonos::nameTrack(t, source.name, source.room, source.icon);
+}
+
 // What the network task heard from the speaker. Only that task uses it.
 static struct {
   uint32_t checkAt = 0;             // when to ask where in the track it is; the times here are 0 for never
@@ -290,11 +308,37 @@ const int AROUND = 3;               // how many covers are kept ready on each si
 
 static bool due(uint32_t at) { return at && (int32_t)(millis() - at) >= 0; }
 
+// Asks for the name of a source that has just begun to play, once.
+static void askSource(const std::string& speaker) {
+  std::string uri, ip;
+  sonos::Source kind;
+  {
+    Guard g;
+    kind = state.track.source;
+    if (!state.trackValid || kind == sonos::QUEUE) return;
+    if (state.track.sourceUri == source.uri && !due(source.again)) return;
+    uri = state.track.sourceUri;
+    source.name.clear();
+    source.icon.clear();
+    source.room.clear();
+    for (const sonos::Room& r : state.rooms)              // a line-in can be another room's: its address says whose
+      if (uri.find(r.uuid) != std::string::npos) { source.room = r.name; ip = r.ip; }
+  }
+  if (kind == sonos::RADIO) ip = speaker;
+  source.uri = uri;
+  bool ok = !ip.empty() && sonos::sourceName(ip, kind, source.name, source.icon);
+  source.again = ok ? 0 : (millis() + 30000) | 1;
+  Guard g;
+  nameTrack(state.track);
+  LOG("[sonos] %s%s, icon %d\n", sonos::sourceLabel(kind), ok ? "" : ", its name is not known", (int)state.track.icon);
+}
+
 // Shows what the speaker says by itself: another track, a pause.
 static void readEvents() {
   sonos::Event e;
   while (sonos::nextEvent(e)) {
     uint32_t now = millis();
+    nameTrack(e.track);
     const sonos::Track& t = e.track;
     bool other;
     {
@@ -306,6 +350,7 @@ static void readEvents() {
         state.trackAt = now;
         state.trackValid = true;
       }
+      if (e.transport >= 0) e.transport = shownAs(e.transport, state.track);
       // Between two tracks a speaker is "changing" for a moment: no reason to show that it loads.
       if (e.transport >= 0 && e.transport != state.transport && !(e.transport == 3 && state.transport == 1)) setTransport(e.transport, now);
       if (e.transport == 1) musicPlays();
@@ -332,6 +377,7 @@ struct Fetch {
 static Fetch coming;
 
 static int drawnEpoch = -1;                 // the screen and the cover that were drawn last
+static int paintedEpoch = -1;               // the last screen that got any of a cover
 static std::string drawnName;
 
 // Tracks of one album have one cover. Where the album is not known the title is in the name, as some
@@ -341,8 +387,13 @@ static std::string coverName(const sonos::Track& t) {
   return t.album.empty() ? t.artPath + "\n" + t.title : t.album + "\n" + t.artist;
 }
 
+static bool paint(int epoch, int x, int y, int w, int h, const uint16_t* px) {
+  paintedEpoch = epoch;
+  return board::pushArt(epoch, x, y, w, h, px);
+}
+
 static bool artPush(void* ctx, int x, int y, int w, int h, const uint16_t* px) {
-  return board::pushArt(*(int*)ctx, x, y, w, h, px);
+  return paint(*(int*)ctx, x, y, w, h, px);
 }
 
 // True when the cover of the track that plays is on the screen. When it is not, but is kept, it is
@@ -473,7 +524,7 @@ static size_t httpRead(void* ctx, uint8_t* buf, size_t n) {
 // The rows of a cover from the network: onto the screen, and into the store.
 static bool coverRow(void*, int x, int y, int w, int h, const uint16_t* px) {
   if (h == 1 && x == ui::ART_X) covers::row(y - ui::ART_Y, w, px);
-  return coming.ahead || board::pushArt(coming.epoch, x, y, w, h, px);
+  return coming.ahead || paint(coming.epoch, x, y, w, h, px);
 }
 
 struct Cover {
@@ -535,6 +586,10 @@ static Cover fetchCover(const std::string& speaker, const sonos::Track& t, bool 
 
 // The plain square a screen starts with, over a cover that is not of this album.
 static void wipeCover(int epoch) {
+  if (epoch != paintedEpoch) {              // no cover there, but maybe an icon: that stays
+    Guard g;
+    if (state.track.icon != sonos::Icon::NONE) return;
+  }
   uint16_t row[ui::ART_SIZE];
   for (uint16_t& p : row) p = gfx::SURFACE;
   for (int y = 0; y < ui::ART_SIZE; y++)
@@ -691,6 +746,7 @@ static void netTask(void*) {
         sonos::dropEvents();
         told = false;
       }
+      askSource(room.coordinatorIp);
     }
     if (!cmds.empty()) {
       if (told) heard.checkAt = (millis() + 700) | 1;
@@ -735,6 +791,8 @@ static void netTask(void*) {
       int t = sonos::status(room.coordinatorIp, track, !cmds.empty());
       if (t >= 0) {
         failures = 0;
+        t = shownAs(t, track);
+        nameTrack(track);
         heard.lastAnswer = millis();
         if (track.follows) heard.regrouped = true;          // another speaker leads now
         Guard g;
@@ -917,6 +975,11 @@ static void buildModel(ui::Model& m) {
   m.position = positionNow(now);
   m.duration = s.track.duration;
   m.transport = loading ? ui::LOADING : s.transport == 1 ? ui::RUNNING : s.transport == 2 ? ui::PAUSED : s.transport == 3 ? ui::LOADING : ui::STOPPED;
+  m.skips = s.track.source == sonos::QUEUE;
+  if (m.screen == ui::PLAYING) {
+    m.icon = (int)s.track.icon;
+    if (s.track.source == sonos::LINE_IN && s.track.title != sonos::sourceLabel(sonos::LINE_IN)) m.source = sonos::sourceLabel(sonos::LINE_IN);
+  }
   m.otherRuns = s.gameOn && music;
   m.stopSure = s.stopSureUntil && (int32_t)(s.stopSureUntil - now) > 0;
   if (m.screen == ui::GAME) {

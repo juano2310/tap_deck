@@ -199,6 +199,16 @@ int main(int argc, char** argv) {
     printf("rc=%d wrong=%d, in hundredths: from %d %d, size %d %d\n", rc, missed, part(x0 - ui::ART_X), part(y0 - ui::ART_Y), part(x1 - x0 + 1), part(y1 - y0 + 1));
     return 0;
   }
+  // What is shown for a source: source <address> <description> [name [room [icon]]], the last three as asked for apart.
+  if (cmd == "source" && argc > 3) {
+    sonos::Track t;
+    t.number = 1;
+    sonos::readTrack(argv[3], argv[2], t);
+    if (argc > 4) sonos::nameTrack(t, argv[4], argc > 5 ? argv[5] : "", argc > 6 ? argv[6] : "");
+    static const char* const icons[] = {"-", "amp", "turntable", "disc", "tv", "radio", "computer", "phone"};
+    printf("%s|%s|%s|%s|%s|%d|%s\n", sonos::sourceLabel(t.source), t.title.c_str(), t.artist.c_str(), t.album.c_str(), t.artPath.c_str(), t.number, icons[(int)t.icon]);
+    return 0;
+  }
   // What a tap means on the Game and Playing screens: on the three keys, then on the cover.
   if (cmd == "taps") {
     static const char* const names[] = {"-", "prev", "toggle", "next", "rooms", "pick", "back", "cancel", "game", "music", "stop"};
@@ -214,6 +224,14 @@ int main(int argc, char** argv) {
         }
         printf(both ? "\n" : "| ");
       }
+    ui::Model m;                             // and with a line-in, which has nothing to skip to
+    m.screen = ui::PLAYING;
+    m.skips = false;
+    for (int i = 0; i < 3; i++) {
+      ui::touch(m, true, gfx::W * (2 * i + 1) / 6, gfx::H - 20);
+      printf("%s ", names[ui::touch(m, false, 0, 0).action]);
+    }
+    printf("\n");
     return 0;
   }
   if (cmd == "mark" && argc > 3) {           // is this firmware file for the board with this id?
@@ -387,6 +405,11 @@ int main(int argc, char** argv) {
     ui::touch(m, false, 40, 450);
     m.title.clear(); m.artist.clear();
     shot(m, out + "/noart.ppm");
+    m.title = "Turntable"; m.artist = "Living Room"; m.album.clear(); m.source = "Line-in"; m.skips = false; m.transport = ui::RUNNING; m.position = m.duration = 0;
+    for (m.icon = 1; m.icon <= 7; m.icon++) shot(m, out + "/icon" + std::to_string(m.icon) + ".ppm");
+    m.icon = 2;
+    shot(m, out + "/linein.ppm");
+    m.icon = 0; m.source.clear(); m.skips = true; m.transport = ui::PAUSED;
     m.screen = ui::GAME; m.title = "Moon Patrol Deluxe"; m.artist = "Super Nintendo"; m.album = "MiSTer"; m.position = m.duration = 0;
     shot(m, out + "/game_noart.ppm");
     m.otherRuns = true;
@@ -416,6 +439,6 @@ int main(int argc, char** argv) {
     shot(m, out + "/message_link.ppm");
     return 0;
   }
-  fprintf(stderr, "usage: host share <link> | ndef <uri or game> | card <hex> | zap <json> | zapsend <game> | game <text> | mister <address> | whole <jpg> <n> <n> | taps | topo <file> | xml <file> | art <jpg> <ppm> [pieces] | cover <url> <size> | url <url> | ui <dir> [jpg]\n");
+  fprintf(stderr, "usage: host share <link> | ndef <uri or game> | card <hex> | zap <json> | zapsend <game> | game <text> | mister <address> | whole <jpg> <n> <n> | source <uri> <didl> [name [room [icon]]] | taps | topo <file> | xml <file> | art <jpg> <ppm> [pieces] | cover <url> <size> | url <url> | ui <dir> [jpg]\n");
   return 2;
 }
