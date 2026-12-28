@@ -238,10 +238,27 @@ bool queue(const std::string& ip, int from, int count, std::vector<Track>& out) 
   return true;
 }
 
+bool sourceName(const std::string& ip, Source source, std::string& name, std::string& icon) {
+  std::string reply, v;
+  name.clear();
+  icon.clear();
+  if (source == LINE_IN) {
+    if (soap(ip, "/AudioIn/Control", "AudioIn", "GetAudioInputAttributes", "", &reply, 2000) != 200) return false;
+    if (text::xmlTag(reply, "CurrentName", v)) name = text::xmlUnescape(v);
+    if (text::xmlTag(reply, "CurrentIcon", v)) icon = text::xmlUnescape(v);
+  } else if (source == RADIO) {
+    if (soap(ip, AVT_PATH, AVT, "GetMediaInfo", INSTANCE, &reply, 6000) != 200) return false;
+    if (text::xmlTag(reply, "CurrentURIMetaData", v) && text::xmlTag(text::xmlUnescape(v), "dc:title", v)) name = text::xmlUnescape(v);
+  }
+  return true;
+}
+
 bool command(const std::string& ip, const char* action) {
   std::string args = INSTANCE;
   if (strcmp(action, "Play") == 0) args += "<Speed>1</Speed>";
-  return soap(ip, AVT_PATH, AVT, action, args) == 200;
+  int status = soap(ip, AVT_PATH, AVT, action, args);
+  if (status > 0 && status != 200 && strcmp(action, "Pause") == 0) status = soap(ip, AVT_PATH, AVT, "Stop", INSTANCE);
+  return status == 200;
 }
 
 bool turnVolume(const std::string& ip, int change, bool first, int& volume) {

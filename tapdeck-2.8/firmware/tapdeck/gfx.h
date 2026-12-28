@@ -51,6 +51,7 @@ extern const Font fontLabel;     // JetBrains Mono Bold 14: uppercase legends
 extern const Font fontMono;      // JetBrains Mono Medium 18: data
 extern const Font fontSmall;     // JetBrains Mono Medium 12: the network address only
 extern const Font fontArrow;     // Inter Medium 32: the < > and arrow glyphs
+extern const Font fontIcon;      // our icons, 96 square: from assets/icons/icons.py, their middle on the baseline
 
 // Implemented by the display driver (lcd.cpp on the board, the host harness in tests).
 // Pixels are RGB565 in native byte order.

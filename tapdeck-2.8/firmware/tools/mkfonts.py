@@ -9,6 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, "..", "..", "..", "assets", "fonts")
 OUT = os.path.join(HERE, "..", "tapdeck", "fonts_data.cpp")
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "assets", "logo"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "assets", "icons"))
 MARK = 0xE000   # the logo's tap sign, as one more glyph of the wordmark font: it is drawn with the name
 
 ASCII = [chr(c) for c in range(0x20, 0x7F)]
@@ -28,7 +29,31 @@ SPECS = [  # name, file, pixel size, characters
     ("fontMono", "JetBrainsMono-Medium.ttf", 18, ASCII),
     ("fontSmall", "JetBrainsMono-Medium.ttf", 12, ASCII),
     ("fontArrow", "Inter-Medium.otf", 32, list("\u2039\u203A\u2192")),
+    ("fontIcon", None, 96, None),       # assets/icons/icons.py, half as wide as a cover
 ]
+
+def pack(bmp, alpha):
+    """Appends a picture to a font's bitmap: 4 bits per pixel, rows padded to a byte."""
+    w, h = alpha.size
+    for y in range(h):
+        row = [alpha.getpixel((x, y)) for x in range(w)]
+        for x in range(0, w, 2):
+            hi = (row[x] + 8) * 15 // 255 if row[x] < 247 else 15
+            lo = 0
+            if x + 1 < w:
+                lo = (row[x + 1] + 8) * 15 // 255 if row[x + 1] < 247 else 15
+            bmp.append((min(hi, 15) << 4) | min(lo, 15))
+
+def bake_icons(px):
+    """What stands in the cover's place. The middle of each is on the baseline: Glyph.yo ends at 127."""
+    import icons
+    glyphs, bmp = [], bytearray()
+    for i, (_, drawing) in enumerate(icons.ICONS):
+        alpha = icons.alpha(drawing, px)
+        x0, y0, x1, y1 = alpha.getbbox()
+        glyphs.append((icons.FIRST + i, len(bmp), x1 - x0, y1 - y0, x0, px // 2 - y0, px * 64))
+        pack(bmp, alpha.crop((x0, y0, x1, y1)))
+    return glyphs, bytes(bmp), px // 2, px // 2
 
 def bake(name, file, px, chars):
     face = freetype.Face(os.path.join(FONTS, file))
@@ -61,14 +86,7 @@ def bake(name, file, px, chars):
         alpha = logo._png(logo.mark_svg("#FFFFFF", small=True), w, h).convert("RGBA").getchannel("A")
         alpha = alpha.point(lambda a: min(255, round(a * 1.45)))    # its lines are under two pixels wide here: keep them from going grey
         off = len(bmp)
-        for y in range(h):
-            row = [alpha.getpixel((x, y)) for x in range(w)]
-            for x in range(0, w, 2):
-                hi = (row[x] + 8) * 15 // 255 if row[x] < 247 else 15
-                lo = 0
-                if x + 1 < w:
-                    lo = (row[x + 1] + 8) * 15 // 255 if row[x + 1] < 247 else 15
-                bmp.append((min(hi, 15) << 4) | min(lo, 15))
+        pack(bmp, alpha)
         glyphs.append((MARK, off, w, h, 0, h, (w + round(px * 0.42)) * 64))      # the space to the name is part of it
     asc = face.size.ascender >> 6
     desc = -(face.size.descender >> 6)
@@ -80,7 +98,7 @@ def main():
          '#include "gfx.h"', '#if defined(ARDUINO)', '#include <pgmspace.h>', '#else', '#define PROGMEM', '#endif', 'namespace gfx {']
     total = 0
     for name, file, px, chars in SPECS:
-        glyphs, bmp, asc, desc = bake(name, file, px, chars)
+        glyphs, bmp, asc, desc = bake(name, file, px, chars) if file else bake_icons(px)
         total += len(bmp) + 12 * len(glyphs)
         o.append('static const uint8_t %s_bmp[] PROGMEM = {' % name)
         for i in range(0, len(bmp), 24):

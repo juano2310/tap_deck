@@ -30,6 +30,9 @@ struct Model {
   std::string apName, apPage;
   // now playing: a song, or on the Game screen the game, its system and where it runs
   std::string title, artist, album;
+  int icon = 0;            // stands where a cover may come or not; its place in fontIcon, from 1 on
+  std::string source;      // under the icon: "Line-in", when the title is the name it was given
+  bool skips = true;       // there is a song before and after this one
   bool otherRuns = false;  // a game runs behind the music, or music plays behind the game
   bool stopSure = false;   // Stop was tapped once and asks if you are sure
   Transport transport = STOPPED;
