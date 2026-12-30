@@ -153,7 +153,6 @@ void begin() {
   lcdOk = beginLcd();
   gfx::fillRect(0, 0, W, H, gfx::BG);
   ledcAttach(PIN_LCD_BL, 20000, 8);
-  backlight(BACKLIGHT_PERCENT);
   Serial.printf("[lcd] %s\n", lcdOk ? "ready" : "not working");
 
   // touch: held in reset at power-up, and it keeps the I2C bus busy until it is let go

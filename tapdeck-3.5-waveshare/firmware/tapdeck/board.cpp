@@ -194,7 +194,6 @@ void begin() {
   lcdOk = bus && beginLcd();
   gfx::fillRect(0, 0, W, H, gfx::BG);
   ledcAttach(PIN_LCD_BL, 20000, 8);
-  backlight(BACKLIGHT_PERCENT);
   Serial.printf("[lcd] %s\n", lcdOk ? "ready" : "not working");
 
   uint8_t fingers;

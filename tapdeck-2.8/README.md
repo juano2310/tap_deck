@@ -82,13 +82,15 @@ A knob on the right side: turn it for the volume, press it for the [menu](#menu)
 and replaces only the body, so the face plate and the card ledge stay as they are. A group of rooms is turned up
 and down together. The firmware finds the knob by itself.
 
+The knob is 36 mm across and stands 15 mm off the side.
+
 | Qty | Part | Notes |
 |---|---|---|
 | 1 | Adafruit I2C rotary encoder breakout, product 5880 | The one with the encoder fitted. Product 4991 is the same board without it |
 | 1 | STEMMA QT / Qwiic cable with bare or socket ends, 15 cm or longer | Red 3V3, black GND, blue SDA, yellow SCL |
 | 4 | M2 x 6 screw | Through the board's corner holes into the posts |
 | 1 | Body: `case/out/3mf/tapdeck-body-volume-knob.3mf` | Instead of `tapdeck-body.3mf` |
-| 1 | Knob: `case/out/3mf/tapdeck-volume-knobs.3mf` | Two sizes. Measure the shaft from the encoder's metal body to its end, and use the one that fits: 15 or 20 mm |
+| 1 | Knob: `case/out/3mf/tapdeck-volume-knobs.3mf` | Two sizes. Measure the shaft from the encoder's metal body to its end, and use the one that fits: 15 or 20 mm. The one for 15 mm is 5 mm less tall |
 
 Join the cable's four wires to the same four pads of the PN532 as the reader's own: they share them.
 Put the encoder board in before the face plate, with the encoder towards the wall and the shaft through the hole, and
@@ -106,11 +108,20 @@ the cover of the song that plays, then the rows. While a game runs as well, that
 |---|---|
 | Room | Shows the list of rooms: the music cards play there from then on |
 | Show game, Show music | Brings the other one to the front. Only there while a game and music run at once |
+| Brightness | How bright the screen is: High (as it comes), Medium, Low or Night. It changes at once, and the page stays open to try another |
 | Use for | Music, games or both. Only there once the [MiSTer's address](../README.md#games-on-a-mister) is saved. A change restarts the Tap Deck |
 | Wi-Fi | New network: restarts and opens `TapDeck-Setup`, to join with a phone. The old network is kept until a new one is given; to go back to it, press the knob or tap the upper right corner |
 
 Under the rows are the device's address and its version, when there is room for them. Left alone for 30 seconds, the
 menu closes by itself. Play and pause are on the screen.
+
+The brightness can also be changed on http://tapdeck.local and in the app, under Device. For other programs:
+`POST /api/brightness` with `level` (`high`, `medium`, `low` or `night`); `GET /api/status` has `brightness`. How much
+light each level gives is `BACKLIGHT_PERCENTS` in `config.h`.
+
+The volume is in the app too, under Device, with or without a knob. For other programs: `POST /api/volume` with `level`
+(0 to 100) sets it for the room and the rooms grouped with it; `GET /api/status` has `volume`, which is -1 while the
+speaker has not said it. The speaker is asked for it every five seconds, and only while something reads the status.
 
 ## Printing
 
@@ -185,11 +196,10 @@ the front.
 
 ![The artwork with the plate's outline, window and ledge over it](docs/img/uv.png)
 
-What is on it: a label over the screen, the mark and the name under it, and the card zone drawn like the NFC
-area on the Fox One case. Corner marks frame the place a card rests, the reader's antenna is a
-faint ghost where it really sits behind the plate, the tap sign from the
-[logo](../README.md#logo) is in the middle of it, and three arrows run down to the ledge. A resting card covers everything but the corner
-marks and the label. The label capitals are 3.1 mm tall and the name's are 4.0 mm, with the mark as tall.
+What is on it: a label over the screen, the mark and the name under it, and the card zone. Corner marks frame
+the place a card rests, and the tap sign from the [logo](../README.md#logo) marks where the reader sits behind
+the plate. A resting card covers everything but the corner marks and the label. The label capitals are 3.1 mm
+tall and the name's are 4.0 mm, with the mark as tall.
 
 | File | Use |
 |---|---|
@@ -205,8 +215,8 @@ Print the one-image file, not the vector one. On the Fox One case, xTool Studio 
 ink under vector shapes, so the white text printed as nothing and the greys came out dark. The
 image gets the white layer. On the xTool Studio side it is the same routine as for that case:
 import `face_plate_uv_print.svg`, check it is 145.2 x 120 mm, ink mode White + Color with at
-least two white layers on black plastic, and make sure the white covers the grey labels and
-the faint antenna lines as well as the white text.
+least two white layers on black plastic, and make sure the white covers the grey
+corner marks as well as the white text.
 
 Two practical points. A smooth build plate gives the sharpest small lettering; the 3MF project
 is set to the textured plate, so change it there if you have a smooth one. And the plate does
@@ -306,10 +316,17 @@ The device subscribes to the speaker's own events (UPnP, on port 3400 of the dev
 says at once when another song starts or the music stops. Every five seconds the device also asks
 where in the song it is. When no events get through, which some networks cause, it asks every second.
 
-Seven covers are kept ready: the one on the screen, the three before it and the three after it. The
-speaker lists the songs around the current one, and each time the song changes the missing cover is
-fetched. Next and Previous then show it in about 0.05 s, where fetching one takes a second or two. When
-songs play in mixed order only the next one is known, and the last three that played are kept.
+Next and Previous go through the songs on the screen: the title and the cover change with every tap, and
+the music plays on meanwhile. Half a second after the last tap the speaker is sent to the song on the
+screen, in one request however many songs away it is (`songs.cpp`). Back at the song that plays, nothing
+is sent. The speaker lists its queue for this: the deck keeps the five songs before and the five after the
+one on the screen, and asks for more as one goes on. The list is only used as long as it agrees with what
+the speaker says plays now and next; in mixed order one speaker was seen to give it as it plays. Where it
+does not agree, or a phone sends the music, each tap goes to the speaker and the screen follows it.
+
+Seven covers are kept ready: the one on the screen and those nearest to it, before and after. The songs
+of an album share one. A kept cover is drawn in about 0.05 s, where fetching one takes a second or two.
+Without a list to go by they are those of the next song and of the last three that played.
 
 The covers lie in the 128 KB of flash that the partition table sets aside for files and the firmware
 does not use, at 4 bits per pixel: 18 KB each in place of 74 (`covers.cpp`). Flash wears with writing,
@@ -411,6 +428,9 @@ strength were timed there, with speakers' own covers, for some minutes at a time
 Games: the part that talks to the MiSTer was run on a PC. Against a real MiSTer it connected, asked what runs and
 stayed connected; starting, stopping, covers and every kind of failure were tried against a made-up Zaparoo. On a Tap
 Deck itself no game has been started yet, and the memory left with both uses on has not been measured.
+
+Next and Previous going ahead of the speaker: run on a PC, the whole firmware against a made-up speaker, and on the 3.5"
+Waveshare board with a real one. Not yet on this board, which has much less memory.
 
 Not checked: touch and the reader on real hardware, shuffle, covers from the internet with the
 cover store, a phone connected over Bluetooth while music plays, updates and the return to the

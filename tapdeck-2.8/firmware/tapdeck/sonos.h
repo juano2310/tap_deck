@@ -34,9 +34,14 @@ void dropEvents();                        // they do not get through: subscribe 
 bool nextEvent(Event& e);
 bool eventWaits();                        // one is there to be read
 
-// The tracks in the speaker's queue from place `from` on (0 is the first), `count` at most, without
-// the lengths. False when it did not answer; an empty list when there are none.
-bool queue(const std::string& ip, int from, int count, std::vector<Track>& out);
+// The tracks in the speaker's queue from place `from` on (1 is the first), `count` at most. `total` is
+// how many the queue has, -1 when it did not say. False when it did not answer; an empty list when
+// there are none.
+bool queue(const std::string& ip, int from, int count, std::vector<Track>& out, int& total);
+
+// Goes to a place in the queue (1 is the first). Music that plays goes on there. While the speaker takes
+// its time to answer, `meanwhile` is called every 20 ms; false from it gives up on the answer.
+bool toSong(const std::string& ip, int place, bool (*meanwhile)());
 
 // The name of a line-in, as given in the Sonos app, or of the radio station that plays. `ip` is the
 // speaker the line-in is on, or the one that plays the station. `icon`: see nameTrack(). False when
@@ -51,6 +56,12 @@ bool command(const std::string& ip, const char* action);
 // it is then. `first`: the start of a new turn of the knob. The speaker then notes how loud each
 // room is, and keeps those proportions while it goes on. False when it did not do it.
 bool turnVolume(const std::string& ip, int change, bool first, int& volume);
+
+// Sets the volume of the whole group, 0 to 100. `first`: as above.
+bool setVolume(const std::string& ip, int volume, bool first);
+
+// How loud the whole group is, 0 to 100. False when it did not answer.
+bool groupVolume(const std::string& ip, int& volume);
 
 // Replaces the room's queue with the linked album (or playlist, track) and starts it.
 // `preferred` is the account number that worked last time for this service, 0 if none;

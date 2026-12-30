@@ -60,13 +60,16 @@ check "wide cover, whole" "$(./host whole ../../../assets/demo/cover.jpg 1 2)" "
 check "small tall cover, whole" "$(./host whole ../../../assets/demo/cover.jpg 8 4)" "rc=0 wrong=0, in hundredths: from 25 0, size 50 100"
 check "taps on the game and the music" "$(./host taps | sed 's/ $//' | tr '\n' '/')" "- stop - - | music stop - music/prev toggle next menu | prev toggle next game/- toggle - menu/"
 
+check "a menu with all its rows: each can be tapped" "$(./host menu 5)" "-: 45/row 0: 45/row 1: 45/row 9: 45/row 3: 45/row 4: 43/back: 52/"
+
 # The knob: pressed it opens the menu, turned it goes from row to row, pressed again it takes one.
 check "knob: turning opens nothing, a press the menu" "$(./host knob 7 3 -2 p)" "menu/"
 check "knob: another room, two on from the one chosen" "$(./host knob 7 p p 2 p)" "menu/room/pick 4/"
 check "knob: the last room" "$(./host knob 7 p p 99 -1 p)" "menu/room/pick 6/"
 check "knob: rooms on the next page" "$(./host knob 10 p p 6 p)" "menu/room/pick 8/"
 check "knob: back from the rooms, back from the menu" "$(./host knob 7 p p 9 p 9 p)" "menu/room/back/back/"
-check "knob: a page of the menu starts on what is chosen" "$(./host knob 7 p 1 p p)" "menu/use/for both/"
+check "knob: a page of the menu starts on what is chosen" "$(./host knob 7 p 2 p p)" "menu/use/for both/"
+check "knob: one brightness after the other" "$(./host knob 7 p 1 p 2 p 1 p -3 p)" "menu/brightness/low/night/high/"
 check "knob: after a touch it first shows where it is" "$(./host knob 7 p touch 2 p)" "menu/room/"
 check "knob: no speakers" "$(./host knob 0 p p p)" "menu/room/back/"
 
@@ -110,6 +113,22 @@ check "and looks the same" "$(cmp "$out/whole.ppm" "$out/pieces.ppm" 2>&1)" ""
 check "cover kept in a quarter of the memory" "$(./host keep ../../../assets/demo/cover.jpg)" "rc=0 drawn=1 close=yes"
 check "three covers before, three after" "$(./host store)" "room for 7: yes, wrong: 0"
 check "event from a speaker" "$(./host event)" '1|7|207|Fast & <Loud>|Some Band|The "Album"|/getaa?s=1&u=a|/getaa?s=1&u=x-sonos-http%3anext.mp4|x-rincon-cpcontainer:1004206calbum%3a12?a&b'
+order() { ./host event "$@" | tail -1; }
+check "how the queue is played" "$(for m in NORMAL REPEAT_ALL REPEAT_ONE SHUFFLE SHUFFLE_NOREPEAT; do order $m; done | tr '\n' '/')" "1 of 12/2 of 12/3 of 12/4 of 12/4 of 12/"
+check "music that is not from the queue" "$(order NORMAL x-sonos-vli:R:2,airplay:a)" "5 of 0"
+# Next and Previous: the screen goes at once, the speaker is sent once, when the taps stop.
+check "skip: one song" "$(./host skip 12 3 n 480 40 =3 500 =4)" "4 [4] shows 4"
+check "skip: four in a row, one request" "$(./host skip 12 3 n 300 n 300 n 400 n 700 =7)" "4 5 6 7 [7] shows 7"
+check "skip: there and back, the music plays on" "$(./host skip 12 3 n 200 n 200 p 200 p 2000)" "4 5 4 3 [-] shows 3"
+check "skip: on while the speaker is on its way" "$(./host skip 12 3 n 700 n 200 =4 100 n 700 =6)" "4 [4] 5 6 [6] shows 6"
+check "skip: back while the speaker is on its way" "$(./host skip 12 3 n 700 p 700 =3)" "4 [4] 3 [3] shows 3"
+check "skip: the first and the last song" "$(./host skip 5 4 n n n p p p p p p 700 =1)" "5 5 5 4 3 2 1 1 1 [1] shows 1"
+check "skip: a queue that starts over" "$(./host skip -5 4 n n n p p p 700)" "5 1 2 1 5 4 [-] shows 4"
+check "skip: refused" "$(./host skip 12 3 n 700 ! 20)" "4 [4] shows 3"
+check "skip: the speaker never says it is there" "$(./host skip 12 3 n 7000; ./host skip 12 3 n 9000)" "4 [4] shows 4
+4 [4] shows 3"
+check "skip: a song ends meanwhile" "$(./host skip 12 3 n 100 =4 600)" "4 [-] shows 4"
+check "the songs around" "$(./host songs)" "wrong: 0, empty: 1"
 ./host ui "$out" ../../../assets/demo/cover.jpg
 echo "screens drawn to $out (PPM files)"
 exit $fail

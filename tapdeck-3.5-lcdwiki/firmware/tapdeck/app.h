@@ -5,11 +5,13 @@
 #include <string>
 #include <vector>
 
+#include "songs.h"
 #include "sonos.h"
 
 namespace app {
 
 enum Use { USE_MUSIC, USE_GAMES, USE_BOTH };      // what the device is for, as kept in the settings
+enum Brightness { BRIGHT_HIGH, BRIGHT_MEDIUM, BRIGHT_LOW, BRIGHT_NIGHT };      // of the screen, as kept in the settings
 
 // PLAY_LINK starts from the beginning. PLAY_CARD goes on when the room has that music already.
 // PLAY_IF_QUIET only starts when nothing plays.
@@ -23,6 +25,7 @@ struct State {
   bool apMode = false, wifiUp = false, nfcOk = false, sonosSeen = false;
   uint32_t wifiLostAt = 0;         // when it was last lost; 0 before the first time it was joined
   std::string ip, ssid;
+  Brightness brightness = BRIGHT_HIGH;
   std::vector<sonos::Room> rooms;
   std::string roomUuid, roomName;
   // now playing
@@ -34,12 +37,23 @@ struct State {
   std::string coverFrom;           // "speaker", or the name of the picture server
   int coverHttp = 0, coverDecode = 0, coverMs = 0;   // HTTP status, the decoder's code (0 = drawn), time taken
   int transport = 0;               // 0 stopped, 1 playing, 2 paused, 3 changing
+  // Next and Previous go through the songs on the screen, ahead of the speaker
+  songs::List songs;               // of the speaker's queue. Only the network task changes it
+  bool songsRight = false;         // they agree with what the speaker says it plays
+  int songCount = 0;               // in the whole queue; 0 when not known
+  sonos::Order order = sonos::ORDER_UNKNOWN;
+  songs::Skip skip;
+  sonos::Track skipped;            // the song gone to; without a title while the list does not reach there
   uint32_t loadingUntil = 0;
   // the volume knob
   bool knobOk = false;
   int volume = -1;                 // of the room's group, 0 to 100; -1 when not known
   int volumeTurn = 0;              // turned but not sent to the speaker yet
   uint32_t volumeUntil = 0;        // the screen shows the volume until then
+  // the volume in the app
+  int roomVolume = -1;             // as last heard from the speaker; -1 when not known
+  int volumeSet = -1;              // chosen but not sent to the speaker yet; -1: nothing
+  uint32_t statusAt = 0;           // when somebody last asked for the status: only then the volume is looked up
   // games on a MiSTer (games.cpp)
   Use use = USE_MUSIC;             // this and the address only change with a restart
   std::string mister;              // "mister.local" or "192.168.1.60", with or without a port
@@ -79,13 +93,18 @@ struct Guard {
 void push(CmdType type, const std::string& arg = "");
 void message(bool ok, const char* tag, const std::string& head, const std::string& line1 = "",
              const std::string& line2 = "", uint32_t ms = 3500);
+void skip(int by);                   // Next (1) and Previous (-1)
 void selectRoom(const std::string& uuid);
 bool armWrite(const std::string& link, std::string& what);   // false: neither a link the speakers can play nor a game
 void startGame(const std::string& script);
 void stopGame();
 void cancelWrite();
+void setBrightness(Brightness level);      // at once, and kept
+bool setVolume(int level);                 // of the room's group, 0 to 100. False: there is no room to set it in
 void saveWifi(const std::string& ssid, const std::string& pass);   // stores and restarts
 void saveUse(Use use, const std::string& mister);                  // the same
+// The song on the screen: the one that plays, or the one gone to from there. The caller holds the lock.
+const sonos::Track& shownTrack();
 // The cover area as it is on the screen now, for board::pushArt(); -1 when another screen is up.
 int artOn(int screen);
 String json(const std::string& s);                                  // as a JSON string, quotes included

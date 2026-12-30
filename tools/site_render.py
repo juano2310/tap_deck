@@ -88,8 +88,24 @@ def picture(corners, image, gain=1.0):
     return act
 
 
+def knob_meshes():
+    """the body with the hole for the knob, and the knob on its shaft, as meshes where they sit"""
+    case = os.path.join(ROOT, "tapdeck-2.8", "case")
+    if case not in sys.path:
+        sys.path.append(case)
+    import cadquery as cq
+    import volume_knob as K
+    folder = os.path.join(case, "out", "placed")
+    parts = dict(body_volume_knob=K.make_body, volume_knob=lambda: K.placed_knob(K.make_knob(20.0)))
+    for name, make in parts.items():
+        path = os.path.join(folder, name + ".stl")
+        if not os.path.exists(path) or os.path.getmtime(path) < os.path.getmtime(K.__file__):
+            cq.exporters.export(make(), path, tolerance=0.02, angularTolerance=0.1)
+    return folder
+
+
 class Scene:
-    def __init__(self, version="2.8", finish="black"):
+    def __init__(self, version="2.8", finish="black", knob=False):
         self.C, self.folder = case_module(version)
         self.finish = finish
         self.placed = os.path.join(self.folder, "out", "placed")
@@ -99,10 +115,22 @@ class Scene:
         else:
             body, plate = (0.74, 0.735, 0.71), (0.78, 0.775, 0.75)
         self.shell = [mesh(self.placed, "body", body), mesh(self.placed, "face_plate", plate), mesh(self.placed, "card_rail", plate)]
-        self.glass = mesh(self.placed, "glass", (0.003, 0.003, 0.004), rough=0.25)
+        self.knob = None
+        if knob:                                       # the body with the volume knob: one for all versions, made with the 2.8's files
+            folder = knob_meshes()
+            self.shell[0] = mesh(folder, "body_volume_knob", body)
+            self.knob = mesh(folder, "volume_knob", (0.050, 0.050, 0.049) if finish == "black" else (0.70, 0.695, 0.67), rough=0.5)
+            self.shell.append(self.knob)
+        self.glass = mesh(self.placed, "glass", (0.003, 0.003, 0.004), rough=0.8)     # smoother, its edge round the picture glints in the lamp
         art = Image.open(os.path.join(self.folder, "out", "img", "face_art.png" if finish == "black" else "face_art_light.png")).convert("RGBA")
         H = C.PLATE_H
         self.art = picture(self.quad(0, C.PLATE_W, 0, H, 0.04), art, gain=0.92 if finish == "black" else 1.0)
+
+    def turn_knob(self, degrees):
+        """turns the knob clockwise, as seen by who turns it"""
+        import volume_knob as K
+        self.knob.SetOrigin(0, K.KNOB_Y, K.KNOB_Z)
+        self.knob.SetOrientation(-degrees, 0, 0)
 
     def quad(self, u0, u1, v0, v1, w):
         C = self.C

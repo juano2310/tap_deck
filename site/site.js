@@ -98,8 +98,18 @@
     return card;
   };
   const chevron = (d) => `<svg viewBox="0 0 8 13" aria-hidden="true"><path d="${d}"/></svg>`;
+  // the signs on the 3.5 inch screens, from assets/icons/icons.py
+  const SIGNS = {
+    previous: '<path d="M37 13L20.5 24L37 35z" fill="currentColor" stroke-width="3"/><path d="M11.5 12v24" stroke-width="4"/>',
+    play: '<path d="M17 12L37 24L17 36z" fill="currentColor" stroke-width="3"/>',
+    pause: '<path d="M17 13v22M31 13v22" stroke-width="7"/>',
+    next: '<path d="M11 13L27.5 24L11 35z" fill="currentColor" stroke-width="3"/><path d="M36.5 12v24" stroke-width="4"/>',
+    volume: '<path d="M7 19v10h7l10 8V11l-10 8z"/><path d="M31.5 18.5a8 8 0 0 1 0 11M37 13a16 16 0 0 1 0 22"/>',
+  };
+  const sign = (drawing) => `<svg viewBox="0 0 48 48" aria-hidden="true">${drawing}</svg>`;
   // what the device shows while it plays; with `keys`, the three keys are real buttons
   const screen = (kind, keys) => {
+    const large = kind === '35';                        // the 3.5 inch versions have another layout and signs for keys
     const box = el('span', `scr scr--${kind}`);
     const art = el('span', 'scr__cover');
     const bar = el('span', 'scr__bar');
@@ -113,20 +123,37 @@
       row.append(k);
       return k;
     };
-    key('previous', 'Previous song', chevron('M6.5 1.5 1.5 6.5l5 5'));
-    const toggle = key('toggle', 'Pause', 'PAUSE');
-    key('next', 'Next song', chevron('M1.5 1.5l5 5-5 5'));
+    key('previous', 'Previous song', large ? sign(SIGNS.previous) : chevron('M6.5 1.5 1.5 6.5l5 5'));
+    const toggle = key('toggle', 'Pause', large ? sign(SIGNS.pause) : 'PAUSE');
+    key('next', 'Next song', large ? sign(SIGNS.next) : chevron('M1.5 1.5l5 5-5 5'));
     if (!keys) row.setAttribute('aria-hidden', 'true');
-    for (const part of [art, bar, title, artist, album]) part.setAttribute('aria-hidden', 'true');
-    box.append(art, bar, title, artist, album, row);
-    let shown = null;
+    const words = el('span', 'scr__words'), by = el('span', 'scr__by');
+    const loud = el('span', 'scr__volume'), number = el('span');
+    if (large) {
+      words.append(title, by);
+      loud.innerHTML = sign(SIGNS.volume);
+      loud.append(number);
+    }
+    const parts = large ? [art, bar, words, loud] : [art, bar, title, artist, album];
+    for (const part of parts) part.setAttribute('aria-hidden', 'true');
+    box.append(...parts, row);
+    let shown = null, at = '38%';
+    box.volume = (v) => {                               // while the knob is turned: the volume instead of the words
+      box.classList.toggle('scr--volume', v != null);
+      number.textContent = v == null ? '' : v;
+      bar.style.setProperty('--at', v == null ? at : `${v}%`);
+    };
     box.show = (a, track = 0, playing = true) => {
       if (shown !== a) { art.replaceChildren(...cover(a, 600, '').childNodes); shown = a; }
       title.textContent = a.tracks[track][0];
       artist.textContent = a.artist;
       album.textContent = a.title;
-      bar.style.setProperty('--at', ['38%', '12%', '64%'][track % 3]);
-      toggle.textContent = playing ? 'PAUSE' : 'PLAY';
+      by.textContent = `${a.artist}\u2002\u00b7\u2002${a.title}`;
+      if (large) words.classList.toggle('scr__words--two', title.offsetHeight > title.offsetWidth * 0.12);     // more than one line
+      at = ['38%', '12%', '64%'][track % 3];
+      box.volume(null);
+      if (large) toggle.innerHTML = sign(playing ? SIGNS.pause : SIGNS.play);
+      else toggle.textContent = playing ? 'PAUSE' : 'PLAY';
       if (keys) toggle.setAttribute('aria-label', playing ? 'Pause' : 'Play');
     };
     return box;
@@ -141,7 +168,8 @@
     const crdLayer = el(keys ? 'button' : 'span', 'shot__layer shot__layer--card');
     if (keys) { crdLayer.type = 'button'; crdLayer.classList.add('device__card'); crdLayer.setAttribute('aria-describedby', 'hint-ledge'); crdLayer.tabIndex = -1; }
     else plane.setAttribute('aria-hidden', 'true');
-    plane.append(scrLayer, crdLayer);
+    const knob = el('span', 'shot__knob');
+    plane.append(knob, scrLayer, crdLayer);
     host.append(plane);
     fit.observe(host);
     let scr = null, geo = null;
@@ -156,6 +184,14 @@
         layer.style.height = `${part.size[1]}px`;
         layer.style.transform = part.matrix;
         layer.style.clipPath = part.cut.some(Boolean) ? `inset(${part.cut.map((v) => `${v}px`).join(' ')})` : '';
+      }
+      if (g.knob) {
+        [knob.style.left, knob.style.top] = g.knob.at.map((v) => `${v}px`);
+        [knob.style.width, knob.style.height] = g.knob.size.map((v) => `${v}px`);
+        if (!still) {
+          knob.style.backgroundImage = `url(img/${name}-knob.webp)`;
+          knob.style.backgroundImage = `image-set(url(img/${name}-knob.avif) type("image/avif"), url(img/${name}-knob.webp) type("image/webp"))`;
+        }
       }
       if (!scr || !scr.classList.contains(`scr--${g.kind}`)) { scr = screen(g.kind, keys); scrLayer.replaceChildren(scr); }
     };
@@ -200,6 +236,19 @@
         await arrived(scr);
         scrLayer.classList.add('is-on');
       },
+      // turns the knob: the screen counts from one volume to the other and shows it a little longer, as the device does
+      async volume(from, to) {
+        knob.classList.toggle('is-back', to < from);
+        knob.classList.add('is-turning');
+        for (let v = from; ; v += Math.sign(to - from)) {
+          scr.volume(v);
+          await wait(150);
+          if (v === to) break;
+        }
+        knob.classList.remove('is-turning');
+        await wait(1500);
+        scr.volume(null);
+      },
       // puts this album's card on the ledge (lifting the one that is there), or with nothing given, lifts it.
       // The promise is kept when the ledge holds what was last asked for.
       card(a) {
@@ -219,7 +268,7 @@
     const frame = () => hero.place(tall.matches ? 'hero-tall' : 'hero');
     tall.addEventListener('change', frame);
     frame();
-    let at = 0, timer = 0, visible = true, busy = false;
+    let at = 0, timer = 0, visible = true, busy = false, volume = 28;
     const show = async (i) => {
       busy = true;
       const a = albums[i];
@@ -227,12 +276,18 @@
       await hero.card(a);
       if (!still) await wait(220);                      // the device reads the card, then the screen changes
       await hero.screen(a, 0, true);
+      if (!still) {                                     // then somebody turns the knob: up for one album, down for the next
+        await wait(1900);
+        const to = volume < 32 ? volume + 8 : volume - 8;
+        await hero.volume(volume, to);
+        volume = to;
+      }
       at = i;
       busy = false;
     };
     const run = () => {
       clearInterval(timer);
-      if (!still && visible && !document.hidden && albums.length > 1) timer = setInterval(() => { if (!busy) show((at + 1) % albums.length); }, 6000);
+      if (!still && visible && !document.hidden && albums.length > 1) timer = setInterval(() => { if (!busy) show((at + 1) % albums.length); }, 5000);
     };
     const picture = $('img', heroHost);
     (picture.decode ? picture.decode().catch(() => {}) : Promise.resolve()).then(() => wait(still ? 0 : 500)).then(() => show(0)).then(run);

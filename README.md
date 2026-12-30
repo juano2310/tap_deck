@@ -9,6 +9,7 @@
 Tap an NFC card and the album starts on Sonos. Leave the card on the ledge while it plays or take it
 away: the music plays on. The
 screen shows the cover, the song, the artist and the album, with Previous, Pause or Play, and Next.
+Tap Next or Previous as often as you like: the screen goes along with every tap, and the music changes when you stop.
 When the room plays a line-in, the TV or a radio station, it shows the name of that, with an icon
 where there is no cover.
 A card can also start a [game on a MiSTer](#games-on-a-mister).
@@ -99,7 +100,8 @@ gets power starts no game, because somebody may be playing.
 
 **Web API.** `POST /api/games` with `use` (`music`, `games` or `both`) and `mister` (the address) saves the setting and
 restarts. `POST /api/play` and `POST /api/write` take the text of a game as `url`, like a link. `POST /api/game` with
-`action=stop` ends the game. `GET /api/status` has `use`, `mister` and `game`.
+`action=stop` ends the game. While music plays as well, `POST /api/show` with `what` (`game` or `music`) chooses which one
+the screen shows; the app has that too. `GET /api/status` has `use`, `mister` and `game`.
 
 **How it talks to Zaparoo.** Over one WebSocket that stays open, `ws://<address>:7497/api/v0.1`, because Zaparoo
 takes plain HTTP requests only from addresses listed in its settings. It uses `run`, `stop`, `media.active` and `media.image`, and hears

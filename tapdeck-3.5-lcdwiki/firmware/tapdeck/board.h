@@ -4,7 +4,7 @@
 
 namespace board {
 
-void begin();
+void begin();                    // leaves the backlight off
 void backlight(int percent);
 // One finger: true while it is down, with its position.
 bool touch(int& x, int& y);

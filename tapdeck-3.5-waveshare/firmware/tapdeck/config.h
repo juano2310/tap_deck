@@ -28,4 +28,4 @@
 #define EXPANDER_LCD_RST 1          // its pin 1 is the display's reset
 #define NFC_ADDR 0x24
 
-#define BACKLIGHT_PERCENT 80        // steady; the screen never dims
+#define BACKLIGHT_PERCENTS {80, 40, 15, 5}      // High, Medium, Low and Night. Steady: the screen never dims by itself

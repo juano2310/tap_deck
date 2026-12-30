@@ -211,31 +211,46 @@ bool nextEvent(Event& e) {
   return whole;
 }
 
-bool queue(const std::string& ip, int from, int count, std::vector<Track>& out) {
+bool queue(const std::string& ip, int from, int count, std::vector<Track>& out, int& total) {
   out.clear();
+  total = -1;
   std::string args = "<ObjectID>Q:0</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag>"
                      "<Filter>dc:title,dc:creator,upnp:album,upnp:albumArtURI</Filter><StartingIndex>" +
-                     std::to_string(from) + "</StartingIndex><RequestedCount>" + std::to_string(count) +
+                     std::to_string(from - 1) + "</StartingIndex><RequestedCount>" + std::to_string(count) +
                      "</RequestedCount><SortCriteria></SortCriteria>";
   std::string list;
   {
     std::string reply;
-    if (soap(ip, "/MediaServer/ContentDirectory/Control", "ContentDirectory", "Browse", args, &reply, 6000) != 200) return false;
+    if (soap(ip, "/MediaServer/ContentDirectory/Control", "ContentDirectory", "Browse", args, &reply, 2000 + 1500 * count) != 200) return false;
     if (!text::xmlTag(reply, "Result", list)) return false;
+    std::string v;
+    if (text::xmlTag(reply, "TotalMatches", v)) total = atoi(v.c_str());
   }
   list = text::xmlUnescape(list);
-  std::string item, uri;
+  std::string item, uri, length;
   for (size_t at = 0; text::xmlTag(list, "item", item, at); ) {
     if (!text::xmlTag(item, "res", uri)) uri.clear();
     Track t;
     readTrack(item, text::xmlUnescape(uri), t);
-    t.number = from + (int)out.size() + 1;
+    t.number = from + (int)out.size();
+    size_t res = item.find("<res ");
+    if (res != std::string::npos && text::xmlAttr(item.substr(res, item.find('>', res) - res), "duration", length)) {
+      int s = text::hmsToSeconds(length);
+      if (s > 0) t.duration = s;
+    }
     out.push_back(t);
     at = list.find("</item>", at);
     if (at == std::string::npos) break;
     at += 7;
   }
   return true;
+}
+
+bool toSong(const std::string& ip, int place, bool (*meanwhile)()) {
+  Http h;
+  h.waitWhile(meanwhile);
+  std::string args = std::string(INSTANCE) + "<Unit>TRACK_NR</Unit><Target>" + std::to_string(place) + "</Target>";
+  return soap(ip, AVT_PATH, AVT, "Seek", args, nullptr, 0, &h) == 200;
 }
 
 bool sourceName(const std::string& ip, Source source, std::string& name, std::string& icon) {
@@ -261,14 +276,36 @@ bool command(const std::string& ip, const char* action) {
   return status == 200;
 }
 
-bool turnVolume(const std::string& ip, int change, bool first, int& volume) {
+namespace {
+
+// Has the speaker note how loud each room of the group is, so that they keep those proportions.
+int volumeRequest(const std::string& ip, const char* action, const std::string& args, bool note, std::string* reply) {
   const char* SERVICE = "GroupRenderingControl";
   const char* PATH = "/MediaRenderer/GroupRenderingControl/Control";
-  if (first) soap(ip, PATH, SERVICE, "SnapshotGroupVolume", INSTANCE);
+  if (note) soap(ip, PATH, SERVICE, "SnapshotGroupVolume", INSTANCE);
+  return soap(ip, PATH, SERVICE, action, INSTANCE + args, reply, 2000);
+}
+
+}  // namespace
+
+bool turnVolume(const std::string& ip, int change, bool first, int& volume) {
   std::string reply, v;
-  std::string args = std::string(INSTANCE) + "<Adjustment>" + std::to_string(change) + "</Adjustment>";
-  if (soap(ip, PATH, SERVICE, "SetRelativeGroupVolume", args, &reply, 2000) != 200) return false;
+  std::string args = "<Adjustment>" + std::to_string(change) + "</Adjustment>";
+  if (volumeRequest(ip, "SetRelativeGroupVolume", args, first, &reply) != 200) return false;
   if (!text::xmlTag(reply, "NewVolume", v)) return false;
+  volume = atoi(v.c_str());
+  return true;
+}
+
+bool setVolume(const std::string& ip, int volume, bool first) {
+  std::string reply, args = "<DesiredVolume>" + std::to_string(volume) + "</DesiredVolume>";
+  return volumeRequest(ip, "SetGroupVolume", args, first, &reply) == 200;
+}
+
+bool groupVolume(const std::string& ip, int& volume) {
+  std::string reply, v;
+  if (volumeRequest(ip, "GetGroupVolume", "", true, &reply) != 200) return false;
+  if (!text::xmlTag(reply, "CurrentVolume", v)) return false;
   volume = atoi(v.c_str());
   return true;
 }

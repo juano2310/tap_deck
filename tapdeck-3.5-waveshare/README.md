@@ -84,7 +84,9 @@ panel under it with the words.
 | Text | Inter Medium 24 (headlines), 21 (songs, rooms) and 16 (the rest), with the font's own kerning; JetBrains Mono 13 and 17 for legends and addresses; Inter 60 for a code, a percentage or the volume |
 
 Covers come in many sizes (a speaker sends 400 or 640 px, for example). Each pixel is the exact mean of the part of the
-picture it covers, so round shapes stay round at any size. The last 24 covers stay in the extra memory. Text sizes are in
+picture it covers, so round shapes stay round at any size. The covers of 24 songs around the one on the
+screen are kept in the extra memory, and the names of up to 40 songs before and after it: Next and Previous go through
+them at once, and the speaker follows half a second after the last tap. Text sizes are in
 `firmware/tools/mkfonts.py`, colours in `firmware/tapdeck/gfx.h`, and the drawings in `../assets/icons/icons.py`.
 
 ## What has been checked, and what has not
@@ -96,8 +98,10 @@ card tests pass; the firmware compiles (54 % of the program space).
 Checked on the board, in its printed case: it starts, the picture is the right way up, it joins the Wi-Fi, finds
 the speakers and the card reader, and reads cards. A cover from a speaker is complete about 0.95 s after the board asks for
 it (mean of eight, the same cover each time), of which the speaker takes about 0.6 s. The first one after a start took
-1.3 to 1.5 s, and one took 3 s while the speaker was starting an album. One it has kept takes less than 0.1 s. Not checked: where a touch
-lands, the app over Bluetooth while a cover loads, and updates.
+1.3 to 1.5 s, and one took 3 s while the speaker was starting an album. One it has kept takes less than 0.1 s.
+Next and Previous went ahead of a real speaker, forwards and back through an album: seven songs further in one request.
+An update over Wi-Fi went through. Not checked: going through the songs while paused or in mixed order, the volume in the
+app, where a touch lands, and the app over Bluetooth while a cover loads.
 
 ## Source
 

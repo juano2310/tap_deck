@@ -2,6 +2,7 @@
 
     python3 tools/site_images.py screens shots     # the firmware's idle screen; the renders; where things lie in them
     python3 tools/site_images.py encode            # sizes and formats for the web, and site/shots.json
+    python3 tools/site_images.py knob              # the picture of the volume knob
     python3 tools/site_images.py fonts icons
 
 The pictures show the device with nothing on it. The page lays the album on top: what the screen shows and
@@ -9,8 +10,10 @@ the card on the ledge are HTML, placed in perspective. `shots` renders each pict
 shown and once with the screen and the card in flat colours, and from the second works out where the two
 lie and how much of them the window and the ledge leave visible. Those numbers go into site/shots.json.
 
-Needs: make and a C++ compiler (the firmware's PC harness draws the idle screen), Pillow with AVIF and WebP,
-VTK, and the case meshes (run case.py and artwork.py in each version's case folder first).
+Needs: make and a C++ compiler (the firmware's PC harness draws the screens), Pillow with AVIF and WebP,
+VTK, CadQuery (for the body with the volume knob), and the case meshes (run case.py and artwork.py in each
+version's case folder first). Should the drawing stop with "Illegal instruction", as Mesa's software
+renderer does on some processors, set GALLIUM_OVERRIDE_CPU_CAPS=avx.
 """
 import json, os, subprocess, sys
 import numpy as np
@@ -25,6 +28,7 @@ OUT = os.path.join(ROOT, "site", "img")
 PLANE = 1000.0                     # the page works in a plane this wide laid over each picture
 SCREEN = {"2.8": (480, 640), "3.5-lcdwiki": (480, 720), "3.5-waveshare": (480, 720)}   # the screen as the page draws it
 CARD = (540, 856)                  # the card as the page draws it
+TURNS = 6                          # pictures of the knob from one rib to the next: played round and round, it turns
 STEPS = 18                         # pictures of the card on its way to the ledge
 
 
@@ -43,18 +47,19 @@ def way_down():
 
 
 # name, version, finish, view, render size, lighting and camera, framing, widths on the web, quality.
+# knob: the body with the volume knob. turns: the knob is also shown being turned; the width of the picture those frames are cut from.
 # place: the picture shows a card being put down; where the hand starts, in mm towards the viewer, to the right, down
 SHOTS = [
-    dict(name="hero", view="hero", size=(2240, 1260), kw=dict(shift=(-0.36, 0.02), zoom=1.06, key=2.3, fill=2.0), widths=(960, 1440, 1920), q=58, place=(110, 50, 30)),
-    dict(name="hero-tall", view="hero", size=(1200, 1500), kw=dict(shift=(0.0, -0.34), zoom=0.8, key=2.3, fill=2.0),
+    dict(name="hero", version="3.5-waveshare", knob=True, turns=1440, view="hero", size=(2240, 1260), kw=dict(shift=(-0.36, 0.02), zoom=1.06, key=2.3, fill=2.0), widths=(960, 1440, 1920), q=58, place=(110, 50, 30)),
+    dict(name="hero-tall", version="3.5-waveshare", knob=True, turns=1080, view="hero", size=(1200, 1500), kw=dict(shift=(0.0, -0.34), zoom=0.8, key=2.3, fill=2.0),
          frame=("fit", 9 / 8, 0.05), out=(1080, 960), widths=(640, 1080), q=58, place=(110, 50, 30)),
-    dict(name="device", view="front", size=(2000, 1700), kw={}, frame=("crop", 0.012), widths=(800, 1200, 1800), q=60, place=(100, 40, 25)),
+    dict(name="device", version="3.5-waveshare", knob=True, view="front", size=(2000, 1700), kw={}, frame=("crop", 0.012), widths=(800, 1200, 1800), q=60, place=(100, 40, 25)),
     dict(name="version-28", view="left", size=(1600, 1360), kw=dict(key=2.0, fill=1.8), frame=("fit", 8 / 7, 0.04, "versions"), widths=(480, 900), q=58),
     dict(name="version-35-lcdwiki", version="3.5-lcdwiki", view="left", size=(1600, 1360), kw=dict(key=2.0, fill=1.8),
          frame=("fit", 8 / 7, 0.04, "versions"), widths=(480, 900), q=58),
     dict(name="version-35-waveshare", version="3.5-waveshare", view="left", size=(1600, 1360), kw=dict(key=2.0, fill=1.8),
          frame=("fit", 8 / 7, 0.04, "versions"), widths=(480, 900), q=58),
-    dict(name="case-white", finish="white", view="hero", size=(2240, 1260), kw=dict(zoom=1.15), frame=("fit", 16 / 9, 0.07), widths=(960, 1600), q=64),
+    dict(name="case-white", version="3.5-waveshare", knob=True, finish="white", view="hero", size=(2240, 1260), kw=dict(zoom=1.15), frame=("fit", 16 / 9, 0.07), widths=(960, 1600), q=64),
 ]
 
 
@@ -84,10 +89,17 @@ def shots():
     scenes = {}
     for sh in SHOTS:
         version, finish = sh.get("version", "2.8"), sh.get("finish", "black")
-        s = scenes.get((version, finish)) or scenes.setdefault((version, finish), site_render.Scene(version, finish))
+        which = (version, finish, sh.get("knob", False))
+        s = scenes.get(which) or scenes.setdefault(which, site_render.Scene(*which))
         C = s.C
         idle = Image.open(work("screen", version + "-idle.png"))
         s.render(work("render", sh["name"] + ".png"), sh["view"], [s.screen(idle)], size=sh["size"], **sh["kw"])
+        if "turns" in sh:
+            import volume_knob
+            for i in range(1, TURNS):
+                s.turn_knob(i * 360 / volume_knob.RIBS / TURNS)
+                s.render(work("render", "%s-turn%d.png" % (sh["name"], i)), sh["view"], [s.screen(idle)], size=sh["size"], **sh["kw"])
+            s.turn_knob(0)
         w = -C.WIN_LAND + 0.06
         corners = dict(      # top left, top right, bottom right, bottom left, as fractions of the picture
             screen=[s.where(C.AA_U0, C.AA_V1, w), s.where(C.AA_U0 + C.AA_W, C.AA_V1, w), s.where(C.AA_U0 + C.AA_W, C.AA_V0, w), s.where(C.AA_U0, C.AA_V0, w)],
@@ -171,6 +183,25 @@ def layer(points, mask, size, to_plane):
     return dict(size=[w, h], matrix=css_matrix(H), cut=cut)
 
 
+def turning(sh, still, how):
+    """The frames of the knob being turned, side by side in one picture, and where they lie in the plane."""
+    frames = [still] + [Image.open(work("render", "%s-turn%d.png" % (sh["name"], i))).convert("RGB") for i in range(1, TURNS)]
+    a = [np.asarray(f).astype(np.int16) for f in frames]
+    moved = np.max([np.abs(b - a[0]).max(2) for b in a[1:]], 0) > 5
+    ys, xs = np.where(moved.sum(1) > 2)[0], np.where(moved.sum(0) > 2)[0]
+    box = [int(xs[0]) - 6, int(ys[0]) - 6, int(xs[-1]) + 7, int(ys[-1]) + 7]
+    im, (_, dx, dy) = frame(still, how)
+    k = sh["turns"] / im.width
+    w, h = round((box[2] - box[0]) * k), round((box[3] - box[1]) * k)
+    strip = Image.new("RGB", (w * TURNS, h))
+    for i, f in enumerate(frames):
+        strip.paste(f.crop(box).resize((w, h), Image.LANCZOS), (i * w, 0))
+    strip.save(os.path.join(OUT, sh["name"] + "-knob.avif"), quality=62, speed=3)
+    strip.save(os.path.join(OUT, sh["name"] + "-knob.webp"), quality=80, method=6)
+    p = PLANE / im.width
+    return dict(at=[round((box[0] + dx) * p, 2), round((box[1] + dy) * p, 2)], size=[round((box[2] - box[0]) * p, 2), round((box[3] - box[1]) * p, 2)], frames=TURNS)
+
+
 def encode():
     for old in os.listdir(OUT):                                                # pictures of an earlier site
         if os.path.isfile(os.path.join(OUT, old)) and old != "og.jpg" and not old.startswith(("case-back", "case-knob", "game-cards")):
@@ -210,6 +241,8 @@ def encode():
             out[name]["card"]["way"] = [dict(m=css_matrix(homography(rect, [to_plane(p) for p in px(step["card"])])),
                                              cut=round(max(0.0, hidden - step["up"] * CARD[1] / 85.6), 1) if step["off"] == 0 else 0.0)
                                         for step in corners["way"]]
+        if "turns" in sh:
+            out[name]["knob"] = turning(sh, raw[name], how)
         print("%-22s %4d x %-4d  screen cut %s  card cut %s" % (name, im.width, im.height, out[name]["screen"]["cut"], out[name]["card"]["cut"]))
     json.dump(out, open(os.path.join(ROOT, "site", "shots.json"), "w", newline="\n"), indent=1)
     if os.path.exists(work("render", "back.png")):
@@ -217,6 +250,23 @@ def encode():
         save(im, "case-back", (960, 1600), quality=60)
     total = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(OUT) for f in fs)
     print("site/img: %d files, %.1f MB" % (sum(len(fs) for _, _, fs in os.walk(OUT)), total / 1e6))
+
+
+def knob():
+    """the device with the volume knob, while it is turned: the firmware's own volume screen, and the demo album"""
+    import site_render
+    demo = os.path.join(ROOT, "assets", "demo")
+    folder = os.path.join(ROOT, "tapdeck-3.5-waveshare", "firmware", "host")
+    subprocess.run(["make", "-s"], cwd=folder, check=True)
+    path = work("screen", "volume.ppm")
+    subprocess.run([os.path.join(folder, "host"), "screen", path, "volume", os.path.join(demo, "cover.jpg"), "Harbour Lights", "Demo", "Demo", "80", "230"], check=True)
+    subprocess.run(["make", "-s", "clean"], cwd=folder, check=True)
+    s = site_render.Scene("3.5-waveshare", "black", True)
+    C = s.C
+    f = (C.BODY_W / 2 + 8, C.BODY_D / 2 - 6, C.Z_TOP / 2 - 2)
+    s.render(work("render", "knob.png"), dict(pos=(f[0] + 330, f[1] - 370, f[2] + 190), focal=f, angle=21),
+             [s.screen(Image.open(path))] + s.card(Image.open(os.path.join(demo, "card_front.png"))), size=(2240, 1260), zoom=1.18, key=1.0, fill=1.1)
+    save(Image.open(work("render", "knob.png")).convert("RGB"), "case-knob", (960, 1600), quality=62)
 
 
 def back():
