@@ -147,6 +147,13 @@ int transportState(const std::string& name) {
   return -1;
 }
 
+static Order playOrder(const std::string& mode) {
+  if (mode == "NORMAL") return ONCE;
+  if (mode == "REPEAT_ALL") return ROUND;
+  if (mode == "REPEAT_ONE") return ONE;
+  return starts(mode, "SHUFFLE") ? MIXED : ORDER_UNKNOWN;
+}
+
 // One layer of escapes is taken off on the way in. What is left reads <CurrentTrack val="4"/>,
 // with any description in a value still escaped once.
 void EventParser::feed(const char* data, size_t n) {
@@ -175,7 +182,8 @@ void EventParser::onChar(char c) {
   if (skip_) return;
   if (c == ' ' && !named_) {              // the name is whole: is it one of those of use?
     static const char* const wanted[] = {"TransportState", "CurrentTrack", "CurrentTrackURI", "CurrentTrackDuration",
-                                         "CurrentTrackMetaData", "r:NextTrackURI", "r:NextTrackMetaData", "r:EnqueuedTransportURI"};
+                                         "CurrentTrackMetaData", "r:NextTrackURI", "r:NextTrackMetaData", "r:EnqueuedTransportURI",
+                                         "CurrentPlayMode", "NumberOfTracks", "AVTransportURI"};
     named_ = true;
     skip_ = true;
     for (const char* w : wanted)
@@ -197,11 +205,15 @@ void EventParser::onTag() {
   else if (name == "CurrentTrackDuration") { int s = text::hmsToSeconds(v); if (s > 0) event_.track.duration = s; }
   else if (name == "CurrentTrackMetaData") { meta_.swap(v); event_.hasTrack = true; }
   else if (name == "r:EnqueuedTransportURI") with_ = v;
+  else if (name == "CurrentPlayMode") event_.order = playOrder(v);
+  else if (name == "NumberOfTracks") event_.songs = atoi(v.c_str());
+  else if (name == "AVTransportURI") { source_ = v; event_.hasQueue = true; }
   else if (name == "r:NextTrackURI") { nextUri_ = v; event_.hasNext = true; }
   else if (name == "r:NextTrackMetaData") { nextMeta_.swap(v); event_.hasNext = true; }
 }
 
 Event EventParser::finish() {
+  if (event_.hasQueue && !starts(source_, "x-rincon-queue:")) { event_.order = NOT_QUEUED; event_.songs = 0; }
   if (event_.hasTrack) {
     readTrack(meta_, uri_, event_.track);
     event_.from = with_.empty() ? uri_ : with_;

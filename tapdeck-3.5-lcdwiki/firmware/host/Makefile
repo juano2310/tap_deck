@@ -1,5 +1,5 @@
 SRC = ../tapdeck
-OBJS = host_main.o gfx.o fonts_data.o ui.o text.o sharelink.o ndef.o topology.o track.o art.o arturl.o covers.o spare.o zapmsg.o tjpgd.o
+OBJS = host_main.o gfx.o fonts_data.o ui.o text.o sharelink.o ndef.o topology.o track.o songs.o art.o arturl.o covers.o spare.o zapmsg.o tjpgd.o
 JPEG = -DJD_FASTDECODE=2
 CXXFLAGS = -std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter $(JPEG)
 host: $(OBJS)

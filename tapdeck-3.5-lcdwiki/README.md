@@ -96,7 +96,9 @@ panel under it with the words.
 | Text | Inter Medium 24 (headlines), 21 (songs, rooms) and 16 (the rest), with the font's own kerning; JetBrains Mono 13 and 17 for legends and addresses; Inter 60 for a code, a percentage or the volume |
 
 Covers come in many sizes (a speaker sends 400 or 640 px, for example). Each pixel is the exact mean of the part of the
-picture it covers, so round shapes stay round at any size. The last 24 covers stay in the extra memory. Text sizes are in
+picture it covers, so round shapes stay round at any size. The covers of 24 songs around the one on the
+screen are kept in the extra memory, and the names of up to 40 songs before and after it: Next and Previous go through
+them at once, and the speaker follows half a second after the last tap. Text sizes are in
 `firmware/tools/mkfonts.py`, colours in `firmware/tapdeck/gfx.h`, and the drawings in `../assets/icons/icons.py`.
 
 ## What has been checked, and what has not

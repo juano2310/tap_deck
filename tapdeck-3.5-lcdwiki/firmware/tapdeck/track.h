@@ -35,8 +35,16 @@ void nameTrack(Track& t, const std::string& name, const std::string& room, const
 // "PLAYING" -> 1. The numbers are those of status() in sonos.h; -1 when it is none of them.
 int transportState(const std::string& name);
 
+// How the queue is played: once through, over and over, one song again and again, or in mixed order. Or
+// the music is not from it: a phone sends it, or it is a line-in.
+enum Order : uint8_t { ORDER_UNKNOWN, ONCE, ROUND, ONE, MIXED, NOT_QUEUED };
+inline bool inOrder(Order o) { return o == ONCE || o == ROUND || o == ONE; }     // the next song is the next in the queue
+
 struct Event {
   int transport = -1;       // -1: not in this event
+  bool hasQueue = false;    // it says what the room plays from
+  Order order = ORDER_UNKNOWN;
+  int songs = 0;            // in the queue
   bool hasTrack = false;
   Track track;              // without the position, which events leave out
   std::string from;         // the address of the album or playlist it was queued with, or its own
@@ -56,7 +64,7 @@ class EventParser {
   void onTag();
   static constexpr size_t MAX_TAG = 6000;
   Event event_;
-  std::string entity_, tag_, uri_, nextUri_, meta_, nextMeta_, with_;
+  std::string entity_, tag_, uri_, nextUri_, meta_, nextMeta_, with_, source_;
   bool inEntity_ = false, inTag_ = false, skip_ = false, named_ = false;
 };
 

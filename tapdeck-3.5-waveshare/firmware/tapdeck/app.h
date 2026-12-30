@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "songs.h"
 #include "sonos.h"
 
 namespace app {
@@ -36,6 +37,13 @@ struct State {
   std::string coverFrom;           // "speaker", or the name of the picture server
   int coverHttp = 0, coverDecode = 0, coverMs = 0;   // HTTP status, the decoder's code (0 = drawn), time taken
   int transport = 0;               // 0 stopped, 1 playing, 2 paused, 3 changing
+  // Next and Previous go through the songs on the screen, ahead of the speaker
+  songs::List songs;               // of the speaker's queue. Only the network task changes it
+  bool songsRight = false;         // they agree with what the speaker says it plays
+  int songCount = 0;               // in the whole queue; 0 when not known
+  sonos::Order order = sonos::ORDER_UNKNOWN;
+  songs::Skip skip;
+  sonos::Track skipped;            // the song gone to; without a title while the list does not reach there
   uint32_t loadingUntil = 0;
   // the volume knob
   bool knobOk = false;
@@ -81,6 +89,7 @@ struct Guard {
 void push(CmdType type, const std::string& arg = "");
 void message(bool ok, const char* tag, const std::string& head, const std::string& line1 = "",
              const std::string& line2 = "", uint32_t ms = 3500);
+void skip(int by);                   // Next (1) and Previous (-1)
 void selectRoom(const std::string& uuid);
 bool armWrite(const std::string& link, std::string& what);   // false: neither a link the speakers can play nor a game
 void startGame(const std::string& script);
@@ -89,6 +98,8 @@ void cancelWrite();
 void setBrightness(Brightness level);      // at once, and kept
 void saveWifi(const std::string& ssid, const std::string& pass);   // stores and restarts
 void saveUse(Use use, const std::string& mister);                  // the same
+// The song on the screen: the one that plays, or the one gone to from there. The caller holds the lock.
+const sonos::Track& shownTrack();
 // The cover area as it is on the screen now, for board::pushArt(); -1 when another screen is up.
 int artOn(int screen);
 String json(const std::string& s);                                  // as a JSON string, quotes included

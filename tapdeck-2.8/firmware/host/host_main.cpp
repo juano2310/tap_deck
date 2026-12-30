@@ -13,6 +13,7 @@
 #include "../tapdeck/gfx.h"
 #include "../tapdeck/ndef.h"
 #include "../tapdeck/sharelink.h"
+#include "../tapdeck/songs.h"
 #include "../tapdeck/text.h"
 #include "../tapdeck/topology.h"
 #include "../tapdeck/track.h"
@@ -381,18 +382,70 @@ int main(int argc, char** argv) {
       return std::string("<DIDL-Lite><item><dc:title>") + wrapped(title, 1) + "</dc:title><dc:creator>Some Band</dc:creator>" +
              (*album ? "<upnp:album>" + wrapped(album, 1) + "</upnp:album>" : "") + (*art ? "<upnp:albumArtURI>" + wrapped(art, 1) + "</upnp:albumArtURI>" : "") + "</item></DIDL-Lite>";
     };
-    std::string state = "<Event xmlns:r=\"x\"><InstanceID val=\"0\"><TransportState val=\"PLAYING\"/><CurrentPlayMode val=\"NORMAL\"/>"
+    std::string state = "<Event xmlns:r=\"x\"><InstanceID val=\"0\"><TransportState val=\"PLAYING\"/><CurrentPlayMode val=\"" + std::string(argc > 2 ? argv[2] : "NORMAL") + "\"/><NumberOfTracks val=\"12\"/>"
                         "<CurrentTrack val=\"7\"/><CurrentTrackURI val=\"" + wrapped("x-sonos-http:a&b.mp4", 1) + "\"/><CurrentTrackDuration val=\"0:03:27\"/>"
                         "<CurrentTrackMetaData val=\"" + wrapped(didl("Fast & <Loud>", "The \"Album\"", "/getaa?s=1&u=a"), 1) + "\"/>"
                         "<r:NextTrackURI val=\"x-sonos-http:next.mp4\"/><r:NextTrackMetaData val=\"" + wrapped(didl("Next", "", ""), 1) + "\"/>"
                         "<r:EnqueuedTransportURI val=\"" + wrapped("x-rincon-cpcontainer:1004206calbum%3a12?a&b", 1) + "\"/>"
-                        "<AVTransportURI val=\"x-rincon-queue:R#0\"/></InstanceID></Event>";
+                        "<AVTransportURI val=\"" + std::string(argc > 3 ? argv[3] : "x-rincon-queue:R#0") + "\"/></InstanceID></Event>";
     std::string body = "<e:propertyset xmlns:e=\"y\"><e:property><LastChange>" + wrapped(state, 1) + "</LastChange></e:property></e:propertyset>";
     sonos::EventParser p;
     for (size_t i = 0; i < body.size(); i += 37) p.feed(body.data() + i, body.size() - i < 37 ? body.size() - i : 37);
     sonos::Event e = p.finish();
     printf("%d|%d|%d|%s|%s|%s|%s|%s|%s\n", e.transport, e.track.number, e.track.duration, e.track.title.c_str(), e.track.artist.c_str(),
            e.track.album.c_str(), e.track.artPath.c_str(), e.next.artPath.c_str(), e.from.c_str());
+    if (argc > 2) printf("%d of %d\n", (int)e.order, e.songs);
+    return 0;
+  }
+  // Next and Previous. Steps: n and p for a tap, a number for as many ms to wait, =N when the speaker says
+  // it plays song N, ! when it refuses the last one. Prints the song on the screen after each tap, and
+  // where the speaker is sent. A queue of `argv[2]` songs, a minus for one that starts over.
+  if (cmd == "skip" && argc > 3) {
+    songs::Skip skip;
+    const int count = abs(atoi(argv[2]));
+    const bool round = argv[2][0] == '-';
+    int playing = atoi(argv[3]), sent = 0;
+    uint32_t now = 0xFFFFFF00u;                      // the clock starts over on the way
+    auto pass = [&]() {
+      skip.plays(playing, now);
+      if (!skip.due(now)) return;
+      int to = skip.take(playing, now);
+      if (to) printf("[%d] ", sent = to); else printf("[-] ");
+    };
+    for (int i = 4; i < argc; i++) {
+      std::string a = argv[i];
+      if (a == "n" || a == "p") {
+        int to = songs::beside(skip.place() ? skip.place() : playing, a == "n" ? 1 : -1, count, round);
+        if (to) skip.go(to, now);
+        printf("%d ", skip.place());
+      } else if (a[0] == '=') { playing = atoi(a.c_str() + 1); pass(); }
+      else if (a == "!") skip.refused(sent);
+      else for (int ms = atoi(a.c_str()); ms > 0; ms -= 20) { now += 20; pass(); }
+    }
+    printf("shows %d\n", skip.place() ? skip.place() : playing);
+    return 0;
+  }
+  // The list of songs: what was put in comes out, also after others were forgotten.
+  if (cmd == "songs") {
+    songs::List l;
+    sonos::Track t;
+    int bad = 0;
+    for (int at = 1; at < 400; at++) {
+      for (int p = at > 6 ? at - 6 : 1; p <= at + 6; p++) {
+        if (l.asked(p)) continue;
+        t = sonos::Track();
+        if (p < 350) { t.title = "Song " + std::to_string(p); t.album = p % 3 ? "Album" : ""; t.artPath = "/art/" + std::to_string(p); t.duration = p; }
+        l.put(p, t);
+      }
+      l.trim(at - 5, at + 5, 7);
+      for (int p = 1; p < 420; p++) {
+        bool in = (p >= at - 5 && p <= at + 5) || p == 7, song = in && p < 350;
+        if (l.asked(p) != in || l.get(p, t) != song || l.is(p, "Song " + std::to_string(p)) != song) bad++;
+        else if (song && (t.number != p || t.duration != p || t.artist != "" || t.album != (p % 3 ? "Album" : "") || t.artPath != "/art/" + std::to_string(p))) bad++;
+      }
+    }
+    l.clear();
+    printf("wrong: %d, empty: %d\n", bad, l.empty());
     return 0;
   }
   // How far a cover is from itself once it was kept in a quarter of the memory: the mean over all

@@ -111,8 +111,9 @@ void handleStatus() {
   o += "\"room\":{\"uuid\":" + js(s.roomUuid) + ",\"name\":" + js(s.roomName) + "},";
   static const char* const names[] = {"stopped", "playing", "paused", "loading"};
   o += "\"state\":\"" + String(names[s.transport & 3]) + "\",";
-  o += "\"track\":{\"title\":" + js(s.trackValid ? s.track.title : "") + ",\"artist\":" + js(s.trackValid ? s.track.artist : "") +
-       ",\"album\":" + js(s.trackValid ? s.track.album : "") + ",\"position\":" + String(s.track.position) + ",\"duration\":" + String(s.track.duration) + "},";
+  const sonos::Track& t = shownTrack();
+  o += "\"track\":{\"title\":" + js(s.trackValid ? t.title : "") + ",\"artist\":" + js(s.trackValid ? t.artist : "") +
+       ",\"album\":" + js(s.trackValid ? t.album : "") + ",\"position\":" + String(t.position) + ",\"duration\":" + String(t.duration) + "},";
   o += "\"cover\":{\"from\":" + js(s.coverFrom) + ",\"http\":" + String(s.coverHttp) + ",\"decode\":" + String(s.coverDecode) +
        ",\"ms\":" + String(s.coverMs) + "},";
   o += "\"memory\":{\"free\":" + String((unsigned)ESP.getFreeHeap()) + ",\"low\":" + String((unsigned)ESP.getMinFreeHeap()) +
@@ -187,7 +188,8 @@ void handleTransport() {
   std::string a = arg("action");
   const char* act = a == "play" ? "Play" : a == "pause" ? "Pause" : a == "next" ? "Next" : a == "previous" ? "Previous" : nullptr;
   if (!act) return sendError(400, "action must be play, pause, next or previous.");
-  push(CMD_TRANSPORT, act);
+  if (a == "next" || a == "previous") skip(a == "next" ? 1 : -1);
+  else push(CMD_TRANSPORT, act);
   sendJson(200, "{\"ok\":true}");
 }
 

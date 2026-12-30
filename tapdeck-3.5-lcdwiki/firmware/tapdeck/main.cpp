@@ -16,7 +16,6 @@
 
 #include <atomic>
 #include <deque>
-#include <map>
 
 #include "app.h"
 #include "art.h"
@@ -60,6 +59,7 @@ void unlock() { xSemaphoreGive(stateLock); }
 void push(CmdType type, const std::string& arg) {
   Guard g;
   if (state.use == USE_GAMES) return;        // nobody would take them
+  if (type == CMD_PLAY_LINK || type == CMD_PLAY_CARD) state.skip.stop();
   if (state.commands.size() < 8) state.commands.push_back({type, arg});
 }
 
@@ -74,6 +74,45 @@ void message(bool ok, const char* tag, const std::string& head, const std::strin
   if (!state.messageUntil) state.messageUntil = 1;
 }
 
+const sonos::Track& shownTrack() { return state.skip.place() ? state.skipped : state.track; }
+
+// Looks up the song gone to. The caller holds the lock.
+static void findSkipped() {
+  int place = state.skip.place();
+  if (!place || (state.songsRight && state.songs.get(place, state.skipped))) return;
+  if (state.track.number == place) { state.skipped = state.track; return; }             // the speaker is there
+  if (state.skipped.number == place && !state.skipped.title.empty()) return;            // it was known a moment ago
+  state.skipped = sonos::Track();
+  state.skipped.number = place;
+}
+
+// The screen goes there at once, as often as this is called. The network task sends the speaker after it
+// when that stops (sendSkip). Where the songs around are not known the speaker is asked for each step.
+void skip(int by) {
+  {
+    Guard g;
+    const sonos::Track& t = state.track;
+    uint32_t now = millis();
+    bool loading = state.loadingUntil && (int32_t)(state.loadingUntil - now) > 0;       // another album: the songs are still of the old one
+    int from = state.skip.place(), to = 0;
+    if (!from && state.trackValid && !loading && t.source == sonos::QUEUE && !t.follows) from = t.number;
+    if (from && state.order != sonos::NOT_QUEUED) to = songs::beside(from, by, state.songCount, state.order == sonos::ROUND);
+    sonos::Track there;
+    bool known = to && to != from &&
+                 ((sonos::inOrder(state.order) && state.songCount) || (state.songsRight && state.songs.get(to, there)));
+    if (known) {
+      if (!state.skip.place()) state.skipped = sonos::Track();            // of the last time, maybe of another album
+      state.skip.go(to, now);
+      findSkipped();
+      return;
+    }
+    if (state.skip.place()) return;          // the first song or the last one: it stays there
+    // The speaker may know what comes before the first song or after the last. Asked once is enough.
+    if ((sonos::inOrder(state.order) || state.songsRight) && state.songCount && !state.commands.empty()) return;
+  }
+  push(CMD_TRANSPORT, by > 0 ? "Next" : "Previous");
+}
+
 void selectRoom(const std::string& uuid) {
   std::string name;
   {
@@ -84,6 +123,9 @@ void selectRoom(const std::string& uuid) {
     state.roomName = name;
     state.trackValid = false;
     state.tappedLink.clear();
+    state.skip.stop();
+    state.songsRight = false;
+    state.order = sonos::ORDER_UNKNOWN;
   }
   prefs.putString("room", uuid.c_str());
   prefs.putString("roomName", name.c_str());
@@ -251,6 +293,11 @@ static void forgetAlbum() {
   state.playedFrom.clear();
 }
 
+// The song in the queue the room was sent to while it was paused, 0 for none, ANY when the speaker chose
+// it. Only the network task uses it.
+const int ANY = -1;
+static int restsAt = 0;
+
 static void playLink(const std::string& link) {
   sharelink::Item it;
   if (!sharelink::parse(link, it)) { app::message(false, "Card", "Link not recognised.", link.substr(0, 30)); return; }
@@ -266,6 +313,7 @@ static void playLink(const std::string& link) {
   int preferred = app::prefs.getInt(key, 0), before = preferred;
   sonos::PlayResult r = sonos::play(room, it, preferred);
   forgetAlbum();
+  restsAt = 0;
   LOG("[sonos] play %s %s in %s -> %d (account %d)\n", sharelink::serviceName(it.service), it.id.c_str(), room.name.c_str(), (int)r, preferred);
   if (r == sonos::PLAY_OK) {
     if (preferred != before) app::prefs.putInt(key, preferred);
@@ -293,10 +341,14 @@ static void setTransport(int t, uint32_t now) {
   state.transport = t;
 }
 
-// A line-in or a radio station that was stopped is shown as paused: Play brings it back. Not so the
-// TV: it stops when it is turned off, and Play does not turn it on.
+// A line-in or a radio station that was stopped is shown as paused: Play brings it back. The same for a
+// song gone to while the music was paused. Not so the TV: it stops when it is turned off, and Play does
+// not turn it on.
 static int shownAs(int transport, const sonos::Track& t) {
-  return transport == 0 && (t.source == sonos::LINE_IN || t.source == sonos::RADIO) ? 2 : transport;
+  if (transport == 1) restsAt = 0;
+  bool rests = t.source == sonos::LINE_IN || t.source == sonos::RADIO ||
+               (t.number && (restsAt == ANY || t.number == restsAt));
+  return transport == 0 && rests ? 2 : transport;
 }
 
 // The name of the line-in or the station that plays, which the speaker only gives when asked for it.
@@ -317,15 +369,15 @@ static struct {
   uint32_t missedAt = 0;            // when something changed without an event
   uint32_t lastAnswer = 0;
   bool regrouped = false;           // the room plays what another speaker tells it to
-  // The tracks around the one that plays, whose covers are kept ready.
-  std::map<int, sonos::Track> queue;        // by their place in the speaker's queue; without a title: there is none
+  // The tracks around the one that plays, whose covers are kept ready. Those of the queue: state.songs.
   sonos::Track next;                        // the one the speaker says comes next
+  int nextAfter = 0;                        // the place in the queue of the one it said that about
   std::deque<sonos::Track> played;          // those before, the last one first
-  int queueFor = -1;                        // the track the queue was last begun for
+  int queueFor = -1;                        // the track state.songs was last begun for
   bool changed = true;                      // something in here is new
 } heard;
 
-const int AROUND = 3;               // how many covers are kept ready on each side
+const int PLAYED = 3;               // how many of those before are remembered
 
 static bool due(uint32_t at) { return at && (int32_t)(millis() - at) >= 0; }
 
@@ -372,6 +424,16 @@ static void readEvents() {
         state.trackValid = true;
       }
       if (e.hasTrack) { state.playedFrom = e.from; albumBy = 0; }
+      if (e.hasQueue) {
+        if (e.songs != state.songCount) {   // songs were put in or taken out: what is known may be wrong
+          state.songs.clear();
+          state.songsRight = false;
+          heard.queueFor = -1;
+          heard.changed = true;
+        }
+        state.songCount = e.songs;
+        state.order = e.order;
+      }
       if (e.transport >= 0) e.transport = shownAs(e.transport, state.track);
       // Between two tracks a speaker is "changing" for a moment: no reason to show that it loads.
       if (e.transport >= 0 && e.transport != state.transport && !(e.transport == 3 && state.transport == 1)) setTransport(e.transport, now);
@@ -380,6 +442,7 @@ static void readEvents() {
     LOG("[events] state %d%s\n", e.transport, other ? ", another track" : "");
     if (e.hasTrack && t.follows) heard.regrouped = true;
     if (e.hasNext && e.next.artPath != heard.next.artPath) { heard.next = e.next; heard.queueFor = -1; heard.changed = true; }
+    if (e.hasNext) heard.nextAfter = t.number;
     heard.checkAt = (now + 600) | 1;
     heard.missedAt = 0;
     heard.lastAnswer = now;
@@ -414,7 +477,8 @@ static void playCard(const sonos::Room& room, const std::string& me, const std::
 
 struct Fetch {
   std::string name;                         // the cover on its way
-  bool ahead = false;                       // it is for another track than the one that plays: only kept, not drawn
+  bool ahead = false;                       // it is for another track than the one on the screen: only kept, not drawn
+  int place = 0;                            // state.skip.place() when that was last looked at
   int epoch = 0;
   uint32_t until = 0;                       // when it is given up
   bool dropped = false;                     // it made room for something else
@@ -442,11 +506,20 @@ static bool artPush(void* ctx, int x, int y, int w, int h, const uint16_t* px) {
   return paint(*(int*)ctx, x, y, w, h, px);
 }
 
-// True when the cover of the track that plays is on the screen. When it is not, but is kept, it is
+// The cover of the track on the screen. False: gone to it with Next or Previous, and nothing is known of it yet.
+static bool shownCover(std::string& name) {
+  Guard g;
+  const sonos::Track& t = app::shownTrack();
+  if (state.skip.place() && t.title.empty()) return false;
+  name = coverName(t);
+  return true;
+}
+
+// True when the cover of the track on the screen is there as well. When it is not, but is kept, it is
 // put there.
 static bool coverShown() {
   std::string name;
-  { Guard g; name = coverName(state.track); }
+  if (!shownCover(name)) return true;       // the one that is there stays until it is known
   int epoch = app::artOn(ui::PLAYING);
   if (epoch < 0) return false;              // a game has the place now, or another screen
   if (epoch == drawnEpoch && name == drawnName) return true;
@@ -461,102 +534,163 @@ static bool coverShown() {
   return true;
 }
 
-// Which covers to keep, in the order they are fetched: this track, the next, the one before, and so on.
-static std::vector<const sonos::Track*> plan;
+// Which covers to keep, in the order they are fetched: that of the track on the screen, the next, the one
+// before, and so on, as many as there is room for. Those of the queue go by their place in it.
+enum { SHOWN = 0, NEXT = -1, BEFORE = -2 };  // BEFORE - n: the n-th of heard.played
+static std::vector<int> plan;
 static std::vector<std::string> hopeless;   // covers of the plan that could not be had
 
+static bool planned(int which, sonos::Track& t) {
+  if (which > 0) return state.songs.get(which, t);        // no lock: only this task changes them
+  if (which == SHOWN) { Guard g; t = app::shownTrack(); }
+  else if (which == NEXT) t = heard.next;
+  else if (BEFORE - which < (int)heard.played.size()) t = heard.played[BEFORE - which];
+  else return false;
+  return true;
+}
+
 static void makePlan() {
-  static sonos::Track now;
+  static sonos::Track now;                  // the one that plays
+  static int at = 0;                        // the place of the one on the screen
+  sonos::Order order;
   {
     Guard g;
     const sonos::Track& t = state.track;
     if (t.title != now.title || t.number != now.number || t.artist != now.artist || t.artPath != now.artPath) {
       if (!now.title.empty() && t.title != now.title) {
         heard.played.push_front(now);
-        if (heard.played.size() > (size_t)AROUND) heard.played.pop_back();
+        if (heard.played.size() > (size_t)PLAYED) heard.played.pop_back();
       }
       now = t;
-      if (heard.next.artPath == now.artPath) heard.next = sonos::Track();      // it plays now; what follows is not known yet
+      // What was said to come next plays now, or was about another track. What follows is not known yet.
+      if (heard.next.artPath == now.artPath || (heard.nextAfter && heard.nextAfter != now.number)) heard.next = sonos::Track();
       heard.changed = true;
     }
+    int place = state.skip.place() ? state.skip.place() : now.number;
+    if (place != at) { at = place; heard.changed = true; }
+    order = state.order;
   }
   if (!heard.changed) return;
   heard.changed = false;
-  int n = now.number;
-  auto here = heard.queue.find(n), after = heard.queue.find(n + 1);
-  // The queue is only believed as long as it agrees with the speaker about this track and the next.
-  // It does not when it was changed, when it plays in mixed order, or when the music is not from it.
-  bool ordered = here != heard.queue.end() && here->second.title == now.title &&
-                 (heard.next.artPath.empty() || after == heard.queue.end() || after->second.artPath == heard.next.artPath);
-  if (!ordered) heard.queue.clear();        // asked for once more: see fillQueue()
-  for (auto i = heard.queue.begin(); i != heard.queue.end();)
-    if (i->first < n - AROUND || i->first > n + AROUND) i = heard.queue.erase(i); else ++i;
+  // The queue is only believed as long as it agrees with the speaker about the track that plays and the
+  // next. It does not when it was changed or when the music is not from it. In mixed order the speaker was
+  // seen to list the songs as it plays them; that is believed when it also says what comes next.
+  const int n = now.number;
+  sonos::Track t;
+  bool right = order != sonos::NOT_QUEUED && state.songs.is(n, now.title);
+  if (right && order == sonos::MIXED && heard.next.artPath.empty()) right = false;
+  if (right && order != sonos::ONE && !heard.next.artPath.empty() && state.songs.get(n + 1, t)) right = t.artPath == heard.next.artPath;
+  {
+    Guard g;
+    if (right) state.songs.trim(at - songs::REACH, at + songs::REACH, n);
+    else state.songs.clear();               // asked for once more: see fillQueue()
+    state.songsRight = right;
+    app::findSkipped();
+  }
   plan.clear();
-  hopeless.clear();
   std::vector<std::string> names;
-  auto add = [&](const sonos::Track& t) {
+  const size_t most = covers::room() > 1 ? covers::room() : 1;
+  auto add = [&](int which) {
+    if (names.size() >= most || !planned(which, t)) return;
     std::string name = coverName(t);
     if (name.empty()) return;
     for (const std::string& have : names)
       if (have == name) return;
     names.push_back(name);
-    plan.push_back(&t);
+    plan.push_back(which);
   };
-  add(now);
-  if (!ordered) {
-    add(heard.next);
-    for (const sonos::Track& t : heard.played) add(t);
+  add(SHOWN);
+  if (!right) {
+    add(NEXT);
+    for (int i = 0; i < PLAYED; i++) add(BEFORE - i);
   }
-  for (int step = 1; step <= AROUND; step++)
-    for (int at : {n + step, n - step})
-      if (heard.queue.count(at)) add(heard.queue[at]);
+  for (int step = 1; right && step <= songs::REACH; step++) {
+    add(at + step);
+    add(at - step);
+    if (step == 2) add(n);                  // from far away one may go back to it
+  }
   covers::keep(names);
+  for (size_t i = hopeless.size(); i-- > 0;)              // out of reach: tried again when it comes back
+    if (!covers::kept(hopeless[i])) hopeless.erase(hopeless.begin() + i);
 }
 
-// Asks for what is missing of the queue around this track. False when there is nothing to ask.
-static bool fillQueue(const std::string& speaker) {
+// Asks for what is missing of the queue around the song on the screen. `near`: only when one of the
+// next two either way is. False when there is nothing to ask.
+static bool fillQueue(const std::string& speaker, bool near) {
   static uint32_t again = 0;
-  int n;
-  { Guard g; n = state.track.number; }
+  const int most = gfx::ROOMY ? 20 : 4;     // at a time: the reply is held in memory
+  int n, at, count;
+  {
+    Guard g;
+    n = state.track.number;
+    at = state.skip.place() ? state.skip.place() : n;
+    count = state.songCount;
+    if (state.order == sonos::NOT_QUEUED) return false;
+  }
   if (n <= 0 || (again && !due(again))) return false;
-  if (heard.queue.empty()) {
+  if (state.songs.empty()) {
     if (heard.queueFor == n) return false;  // it did not agree: not for this track again
     heard.queueFor = n;
   }
+  auto missing = [&](int place) { return place >= 1 && (!count || place <= count) && !state.songs.asked(place); };
+  const int reach = near ? 2 : songs::REACH;
   int from = 0, to = 0;
-  for (int at = n - AROUND < 1 ? 1 : n - AROUND; at <= n + AROUND; at++)
-    if (!heard.queue.count(at)) { if (!from) from = at; to = at; }
+  // The one that plays comes first: without it the others are not believed.
+  if (!state.songs.asked(n)) from = to = n;
+  for (int d = 0; !from && d <= reach; d++) {
+    if (missing(at + d)) from = to = at + d;
+    else if (missing(at - d)) {
+      from = to = at - d;
+      while (to - from + 1 < most && from > at - songs::REACH && missing(from - 1)) from--;
+    }
+  }
   if (!from) return false;
-  if (to - from > AROUND) to = from + AROUND;             // four at a time: the reply is held in memory
+  while (to - from + 1 < most && to < (at > n ? at : n) + songs::REACH && missing(to + 1)) to++;
   std::vector<sonos::Track> list;
-  bool ok = sonos::queue(speaker, from - 1, to - from + 1, list);
+  int total;
+  bool ok = sonos::queue(speaker, from, to - from + 1, list, total);
   again = ok ? 0 : (millis() + 3000) | 1;
-  if (!ok) { if (heard.queue.empty()) heard.queueFor = -1; return true; }
-  for (int at = from; at <= to; at++) heard.queue[at] = at - from < (int)list.size() ? list[at - from] : sonos::Track();
-  // Only believed once this track is there as well: it can come with the second reply.
-  if (heard.queue.count(n)) heard.changed = true;
+  if (!ok) { if (state.songs.empty()) heard.queueFor = -1; return true; }
+  LOG("[sonos] songs %d to %d of %d\n", from, from + (int)list.size() - 1, total);
+  Guard g;
+  for (int i = 0; i <= to - from; i++) {
+    bool there = i < (int)list.size();
+    if (!there && !list.empty() && total >= from + i) break;             // it gave fewer than asked for: the rest next time
+    if (!state.songs.put(from + i, there ? list[i] : sonos::Track())) { again = (millis() + 3000) | 1; break; }
+  }
+  if (total > 0 && !state.songCount) state.songCount = total;
+  heard.changed = true;
   return true;
 }
 
 // Asked again and again while a cover comes in. A tap on Next or a card does not wait for it. When
-// another track starts meanwhile, its cover goes on the screen at once if it is kept; the one that is
+// another track comes on the screen meanwhile, its cover does at once if it is kept; the one that is
 // coming in is then loaded to its end if it is still one of those to keep.
 static bool coverWanted() {
   if ((int32_t)(millis() - coming.until) >= 0) return false;
-  bool go = true;
+  size_t memory = heap_caps_get_free_size(MALLOC_CAP_8BIT);
+  bool go = true, look = false;
   if (sonos::eventWaits()) {
-    if (heap_caps_get_free_size(MALLOC_CAP_8BIT) > 16000) {
-      readEvents();
+    if (memory > 16000) { readEvents(); look = true; }
+    else if (coming.ahead) go = false;      // no memory to read it now
+  }
+  {
+    Guard g;
+    if (state.skip.place() != coming.place) { look = true; coming.place = state.skip.place(); }
+  }
+  if (go && look) {
+    std::string name;
+    if (memory < 8000) go = false;
+    else {
       makePlan();
-      std::string name;
-      { Guard g; name = coverName(state.track); }
-      if (name != coming.name) {
+      if (!shownCover(name)) go = false;    // its name comes first
+      else if (name != coming.name) {
         coming.ahead = true;
         go = coverShown() && covers::kept(coming.name);
       }
-    } else if (coming.ahead) go = false;    // no memory to read it now
+    }
   }
-  if (go) { Guard g; go = state.commands.empty() && !state.volumeTurn; }
+  if (go) { Guard g; go = state.commands.empty() && !state.volumeTurn && !state.skip.due(millis()); }
   if (!go) coming.dropped = true;
   return go;
 }
@@ -603,6 +737,7 @@ static Cover fetchCover(const std::string& speaker, const sonos::Track& t, bool 
   coming.ahead = ahead;
   coming.epoch = epoch;
   coming.until = millis() + 15000;
+  { Guard g; coming.place = state.skip.place(); }
   coming.dropped = false;
   h.waitWhile(coverWanted);
   bool web = arturl::isWeb(t.artPath);
@@ -657,9 +792,12 @@ static void tendCovers(const std::string& speaker) {
     return false;
   };
   makePlan();
+  bool skipping;
+  { Guard g; skipping = state.skip.place(); }
+  if (skipping && fillQueue(speaker, true)) return;       // the names of the songs come before their covers
   if (!coverShown()) {
     sonos::Track t;
-    { Guard g; t = state.track; }
+    { Guard g; t = app::shownTrack(); }
     std::string name = coverName(t);
     int epoch = app::artOn(ui::PLAYING);
     if (epoch < 0) return;
@@ -670,13 +808,13 @@ static void tendCovers(const std::string& speaker) {
       return;
     }
     if (name != tried || epoch != triedEpoch) { tried = name; triedEpoch = epoch; tries = 0; }
-    if (tries && (int32_t)(millis() - again) < 0) return;
+    if (tries && (int32_t)(millis() - again) < 0) { fillQueue(speaker, false); return; }
     uint32_t began = millis();
     ble::quiet(true);                       // with the radio shared a cover takes twice as long to come in
     Cover c = fetchCover(speaker, t, false, epoch);
     ble::quiet(false);
     int took = (int)(millis() - began);
-    bool turned = coming.ahead;             // another track plays by now
+    bool turned = coming.ahead;             // another track is on the screen by now
     LOG("[art] %s: http %d, decode %d, %d ms, try %d%s\n", c.from.c_str(), c.http, c.decode, took, tries + 1,
         coming.dropped ? ", dropped" : turned ? ", kept" : c.settled ? "" : ", again later");
     if (turned || coming.dropped) return;   // go on with what it made room for
@@ -694,12 +832,13 @@ static void tendCovers(const std::string& speaker) {
     return;
   }
 
-  if (!covers::room() || fillQueue(speaker) || (missed && (int32_t)(millis() - missingAgain) < 0)) return;
-  for (const sonos::Track* p : plan) {
-    std::string name = coverName(*p);
+  if (fillQueue(speaker, false) || !covers::room() || (missed && (int32_t)(millis() - missingAgain) < 0)) return;
+  for (int which : plan) {
+    sonos::Track t;                         // a copy: the plan can change while its cover loads
+    if (!planned(which, t)) continue;
+    std::string name = coverName(t);
     if (name == drawnName || covers::have(name) || givenUp(name)) continue;
     if (name != missing) { missing = name; missed = 0; }
-    sonos::Track t = *p;                    // the plan can change while it loads
     uint32_t began = millis();
     Cover c = fetchCover(speaker, t, true, 0);
     if (c.decode == 0) missed = 0;
@@ -708,7 +847,7 @@ static void tendCovers(const std::string& speaker) {
       if (c.settled || ++missed >= 3) { hopeless.push_back(name); missed = 0; }
     }
     int ready = 0;
-    for (const sonos::Track* q : plan) ready += covers::have(coverName(*q));
+    for (int q : plan) ready += planned(q, t) && covers::have(coverName(t));
     LOG("[art] ahead, %s: http %d, decode %d, %d ms%s; %d of %d ready\n", c.from.c_str(), c.http, c.decode, (int)(millis() - began),
         coming.dropped ? ", dropped" : "", ready, (int)plan.size());
     return;
@@ -716,6 +855,26 @@ static void tendCovers(const std::string& speaker) {
 }
 
 static TaskHandle_t netHandle;
+
+// Sends the speaker to the song on the screen once Next and Previous are left alone, or `atOnce`, before
+// another command. True when it was sent.
+static bool sendSkip(const std::string& speaker, bool atOnce) {
+  int place = 0;
+  {
+    Guard g;
+    uint32_t now = millis();
+    state.skip.plays(state.track.number, now);
+    if (!state.trackValid) state.skip.stop();
+    if (atOnce || state.skip.due(now)) place = state.skip.take(state.track.number, now);
+    if (place) restsAt = state.transport == 2 ? place : 0;
+  }
+  if (!place) return false;
+  // It answers when it has found the song. Until then one can go on from there.
+  bool ok = sonos::toSong(speaker, place, []() { makePlan(); coverShown(); return true; });
+  LOG("[sonos] to song %d: %s\n", place, ok ? "done" : "refused");
+  if (!ok) { Guard g; state.skip.refused(place); }
+  return true;
+}
 
 // Passes on what the knob was turned since the last time, in one request however fast it was.
 static void sendVolume(const std::string& speaker) {
@@ -746,7 +905,12 @@ static void netTask(void*) {
     bool up;
     std::string me;
     { Guard g; up = state.wifiUp; me = state.ip; }
-    if (!up) { delay(250); forceRooms = true; continue; }
+    if (!up) {
+      { Guard g; state.skip.stop(); }       // not minutes later, when nobody thinks of it any more
+      delay(250);
+      forceRooms = true;
+      continue;
+    }
 
     // The list of rooms is long (20 KB in a large home), so it is not asked for often. In between
     // the room's speaker says whether its group changed. After a miss soon again, then less often.
@@ -769,16 +933,25 @@ static void netTask(void*) {
     bool hasRoom = currentRoom(room);
     if (hasRoom && room.uuid != askedRoom) {                // another one: ask at once
       askedRoom = room.uuid;
-      heard.queue.clear();
       heard.played.clear();
       heard.next = sonos::Track();
+      heard.queueFor = -1;
       heard.changed = true;
+      restsAt = 0;
+      Guard g;
+      state.songs.clear();
+      state.songsRight = false;
+      state.songCount = 0;
       heard.checkAt = millis() | 1;
     }
     if (hasRoom && room.coordinatorIp != albumOf) {
       albumOf = room.coordinatorIp;
       forgetAlbum();
     }
+    bool acted = !cmds.empty(), key = false;
+    for (const app::Cmd& c : cmds) key = key || c.type == app::CMD_TRANSPORT;
+    if (!hasRoom) { Guard g; state.skip.stop(); }
+    else if (sendSkip(room.coordinatorIp, key)) acted = true;           // first: Play and Pause are for the song on the screen
     for (const app::Cmd& c : cmds) {
       if (c.type == app::CMD_REFRESH_ROOMS) forceRooms = true;
       else if (c.type == app::CMD_PLAY_CARD && hasRoom) playCard(room, me, c.arg);
@@ -789,7 +962,10 @@ static void netTask(void*) {
         if (s == 1 || s == 3) LOG("[nfc] the room plays already: the card starts nothing\n");
         else playLink(c.arg);
       }
-      else if (c.type == app::CMD_TRANSPORT && hasRoom) sonos::command(room.coordinatorIp, c.arg.c_str());
+      else if (c.type == app::CMD_TRANSPORT && hasRoom) {
+        if (c.arg == "Next" || c.arg == "Previous") { Guard g; restsAt = state.transport == 2 ? ANY : 0; }
+        sonos::command(room.coordinatorIp, c.arg.c_str());
+      }
     }
 
     if (hasRoom) sendVolume(room.coordinatorIp);
@@ -806,10 +982,14 @@ static void netTask(void*) {
         sonos::dropEvents();
         told = false;
       }
-      if (!told) forgetAlbum();
+      if (!told) {
+        forgetAlbum();
+        Guard g;
+        state.order = sonos::ORDER_UNKNOWN;      // it can change without a word
+      }
       askSource(room.coordinatorIp);
     }
-    if (!cmds.empty()) {
+    if (acted) {
       if (told) heard.checkAt = (millis() + 700) | 1;
       else {
         delay(250);                         // let the speaker settle before asking what it is doing
@@ -846,13 +1026,13 @@ static void netTask(void*) {
     else if (told) pollEvery = over ? 1000 : busy ? 5000 : 10000;
     else if (soon) pollEvery = 350;
     else pollEvery = ble::connected() ? 1500 : busy ? 1000 : 2000;
-    if (hasRoom && (millis() - lastPoll >= pollEvery || due(heard.checkAt) || (!told && !cmds.empty()))) {
+    if (hasRoom && (millis() - lastPoll >= pollEvery || due(heard.checkAt) || (!told && acted))) {
       lastPoll = millis();
       heard.checkAt = 0;
       sonos::Track track;
       // Right after a pause the position has moved as well since the last look: only while the music
       // is known to play does that say that it goes on.
-      int t = sonos::status(room.coordinatorIp, track, !plays || !cmds.empty());
+      int t = sonos::status(room.coordinatorIp, track, !plays || acted);
       if (t >= 0) {
         failures = 0;
         t = shownAs(t, track);
@@ -1104,7 +1284,8 @@ static void buildModel(ui::Model& m) {
   // A room is quiet for a moment before another album starts. The song before stays on the screen until
   // then, but where nothing played it is not brought back.
   static bool shown = false;
-  bool music = s.trackValid && (s.transport != 0 || (loading && shown));
+  const bool skipping = s.skip.place();
+  bool music = s.trackValid && (s.transport != 0 || skipping || (loading && shown));
   shown = music;
   m.updatePercent = updater::percent();
   m.pairCode = ble::pairingCode();
@@ -1134,16 +1315,17 @@ static void buildModel(ui::Model& m) {
   m.apName = AP_NAME;
   m.apPage = "http://192.168.4.1";
   m.setupLeaves = wifiAsked;
-  m.title = s.track.title;
-  m.artist = s.track.artist;
-  m.album = s.track.album;
-  m.position = positionNow(now);
-  m.duration = s.track.duration;
-  m.transport = loading ? ui::LOADING : s.transport == 1 ? ui::RUNNING : s.transport == 2 ? ui::PAUSED : s.transport == 3 ? ui::LOADING : ui::STOPPED;
-  m.skips = s.track.source == sonos::QUEUE;
+  const sonos::Track& t = app::shownTrack();
+  m.title = t.title.empty() && skipping ? "Song " + std::to_string(t.number) : t.title;
+  m.artist = t.artist;
+  m.album = t.album;
+  m.position = skipping ? 0 : positionNow(now);
+  m.duration = skipping && !t.duration ? 1 : t.duration;                // it has a beginning, whatever its length
+  m.transport = skipping ? (s.transport == 1 || s.transport == 3 ? ui::RUNNING : ui::PAUSED) : loading ? ui::LOADING : s.transport == 1 ? ui::RUNNING : s.transport == 2 ? ui::PAUSED : s.transport == 3 ? ui::LOADING : ui::STOPPED;
+  m.skips = t.source == sonos::QUEUE;
   if (m.screen == ui::PLAYING) {
-    m.icon = (int)s.track.icon;
-    if (s.track.source == sonos::LINE_IN && s.track.title != sonos::sourceLabel(sonos::LINE_IN)) m.source = sonos::sourceLabel(sonos::LINE_IN);
+    m.icon = (int)t.icon;
+    if (t.source == sonos::LINE_IN && t.title != sonos::sourceLabel(sonos::LINE_IN)) m.source = sonos::sourceLabel(sonos::LINE_IN);
   }
   m.otherRuns = s.gameOn && music;
   m.stopSure = s.stopSureUntil && (int32_t)(s.stopSureUntil - now) > 0;
@@ -1227,8 +1409,8 @@ static void handle(const ui::Event& e) {
       app::push(app::CMD_TRANSPORT, playing ? "Pause" : "Play");
       break;
     }
-    case ui::A_NEXT: app::push(app::CMD_TRANSPORT, "Next"); break;
-    case ui::A_PREV: app::push(app::CMD_TRANSPORT, "Previous"); break;
+    case ui::A_NEXT: app::skip(1); break;
+    case ui::A_PREV: app::skip(-1); break;
     case ui::A_SHOW_GAME:
     case ui::A_SHOW_MUSIC: { Guard g; state.gameFront = e.action == ui::A_SHOW_GAME; break; }
     case ui::A_STOP_GAME: {                   // a game is easily lost: only the second tap counts

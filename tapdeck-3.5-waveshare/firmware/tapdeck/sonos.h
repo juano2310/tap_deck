@@ -34,9 +34,14 @@ void dropEvents();                        // they do not get through: subscribe 
 bool nextEvent(Event& e);
 bool eventWaits();                        // one is there to be read
 
-// The tracks in the speaker's queue from place `from` on (0 is the first), `count` at most, without
-// the lengths. False when it did not answer; an empty list when there are none.
-bool queue(const std::string& ip, int from, int count, std::vector<Track>& out);
+// The tracks in the speaker's queue from place `from` on (1 is the first), `count` at most. `total` is
+// how many the queue has, -1 when it did not say. False when it did not answer; an empty list when
+// there are none.
+bool queue(const std::string& ip, int from, int count, std::vector<Track>& out, int& total);
+
+// Goes to a place in the queue (1 is the first). Music that plays goes on there. While the speaker takes
+// its time to answer, `meanwhile` is called every 20 ms; false from it gives up on the answer.
+bool toSong(const std::string& ip, int place, bool (*meanwhile)());
 
 // The name of a line-in, as given in the Sonos app, or of the radio station that plays. `ip` is the
 // speaker the line-in is on, or the one that plays the station. `icon`: see nameTrack(). False when
