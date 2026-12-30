@@ -11,7 +11,7 @@ import '../widgets/fox_pane.dart';
 import '../widgets/fox_widgets.dart';
 import 'bluetooth_screen.dart';
 
-/// The device: where it is, what it is playing, which room it plays in, its firmware and its Wi-Fi.
+/// The device: where it is, what it is playing and how loud, which room it plays in, its firmware and its Wi-Fi.
 class DeviceScreen extends StatefulWidget {
   const DeviceScreen({super.key, required this.controller});
 
@@ -33,6 +33,11 @@ class _DeviceScreenState extends State<DeviceScreen> {
 
   /// Stop was tapped once. Zaparoo does not save first, so it takes a second tap.
   bool _sure = false;
+
+  /// The volume chosen here, until the device has it too. Null: the one the device tells.
+  int? _volume;
+  bool _sliding = false;
+  bool _sendingVolume = false;
   List<DeckRoom> _rooms = <DeckRoom>[];
   String? _error;
   String? _note;
@@ -110,6 +115,46 @@ class _DeviceScreenState extends State<DeviceScreen> {
     await widget.controller.refreshDeck();
   }
 
+  Future<void> _show(DeckClient client, {required bool game}) async {
+    await _run(() => client.showOnScreen(game: game));
+    await widget.controller.refreshDeck();
+  }
+
+  /// Sends the volume while the handle moves, one request at a time: what it passed meanwhile is left out.
+  Future<void> _sendVolume(DeckClient client) async {
+    if (_sendingVolume) {
+      return; // the loop below sends it
+    }
+    _sendingVolume = true;
+    int? sent;
+    while (mounted && _volume != null) {
+      final int level = _volume!;
+      if (level != sent) {
+        sent = level;
+        await _run(() => client.setVolume(level));
+        if (_error != null) {
+          break;
+        }
+      } else if (_sliding) {
+        break; // the handle rests under the finger
+      } else {
+        await widget.controller.refreshDeck();
+        if (mounted && !_sliding && _volume == sent) {
+          setState(() => _volume = null);
+        }
+      }
+    }
+    _sendingVolume = false;
+    if (mounted && !_sliding && _volume != null) {
+      setState(() => _volume = null);
+    }
+  }
+
+  Future<void> _setBrightness(DeckClient client, String level) async {
+    await _run(() => client.setBrightness(level));
+    await widget.controller.refreshDeck();
+  }
+
   Future<void> _saveUse(DeckClient client, String use) async {
     final String address = DeckClient.cleanHost(_mister.text);
     if (use != 'music' && address.isEmpty) {
@@ -150,6 +195,10 @@ class _DeviceScreenState extends State<DeviceScreen> {
         final String? error = _error ?? (deck == null ? widget.controller.deckError : null);
         final String? note = _note;
         final DeckClient client = widget.controller.client;
+        if (deck == null) {
+          _sliding = false; // the handle went away with the device
+          _volume = null;
+        }
 
         // In one column: [lead], [play], [trail]. In two, [play] stands beside the others.
         final List<Widget> lead = <Widget>[
@@ -218,9 +267,23 @@ class _DeviceScreenState extends State<DeviceScreen> {
               ]),
               const SizedBox(height: 14),
             ]);
+            if (deck.gameInFront != null && deck.title.isNotEmpty && deck.playState != 'stopped') {
+              play.addAll(<Widget>[
+                const SectionLabel('On its screen'),
+                FoxChoice<bool>(
+                  options: const <bool, String>{true: 'Game', false: 'Music'},
+                  value: deck.gameInFront!,
+                  onChanged: (bool game) => _show(client, game: game),
+                ),
+                const Hairline(),
+                const SizedBox(height: 32),
+              ]);
+            }
           }
           if (!deck.setupMode && deck.use != 'games') {
             final bool playing = deck.playState == 'playing';
+            final int? told = deck.volume;
+            final int? volume = _volume ?? (told == null || told < 0 ? null : told);
             play.addAll(<Widget>[
               SectionLabel('Now playing', trailing: deck.playState),
               Padding(
@@ -241,6 +304,28 @@ class _DeviceScreenState extends State<DeviceScreen> {
                 FoxButton(label: 'Next', onPressed: () => _run(() => client.transport('next'))),
               ]),
               const SizedBox(height: 14),
+              if (told != null) ...<Widget>[
+                SectionLabel('Volume', trailing: volume?.toString()),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: FoxSlider(
+                    label: 'Volume',
+                    value: volume,
+                    onChanged: (int level) {
+                      _sliding = true;
+                      setState(() => _volume = level);
+                      _sendVolume(client);
+                    },
+                    onChangeEnd: () {
+                      _sliding = false;
+                      if (_volume != null) {
+                        _sendVolume(client);
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
               const SectionLabel('Room'),
             ]);
             if (_rooms.isEmpty) {
@@ -263,6 +348,18 @@ class _DeviceScreenState extends State<DeviceScreen> {
             play.add(const SizedBox(height: 32));
           }
 
+          if (!deck.setupMode && deck.brightness.isNotEmpty) {
+            trail.addAll(<Widget>[
+              const SectionLabel('Screen brightness'),
+              FoxChoice<String>(
+                options: const <String, String>{'high': 'High', 'medium': 'Medium', 'low': 'Low', 'night': 'Night'},
+                value: deck.brightness,
+                onChanged: (String level) => _setBrightness(client, level),
+              ),
+              const Hairline(),
+              const SizedBox(height: 32),
+            ]);
+          }
           if (!deck.setupMode && deck.use.isNotEmpty) {
             if (!_misterFilled) {
               _misterFilled = true; // the field is not on the screen yet

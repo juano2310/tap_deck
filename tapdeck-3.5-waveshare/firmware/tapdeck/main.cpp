@@ -124,6 +124,7 @@ void selectRoom(const std::string& uuid) {
     state.trackValid = false;
     state.tappedLink.clear();
     state.skip.stop();
+    state.roomVolume = state.volumeSet = -1;
     state.songsRight = false;
     state.order = sonos::ORDER_UNKNOWN;
   }
@@ -189,6 +190,15 @@ void setBrightness(Brightness level) {
   }
   board::backlight(backlights[level]);
   prefs.putInt("brightness", level);
+}
+
+bool setVolume(int level) {
+  Guard g;
+  if (!state.wifiUp || state.roomUuid.empty() || state.use == USE_GAMES) return false;
+  state.volumeSet = state.volume = state.roomVolume = constrain(level, 0, 100);
+  state.volumeTurn = 0;
+  state.volumeUntil = (millis() + 2000) | 1;            // the screen shows it, as when the knob is turned
+  return true;
 }
 
 void saveWifi(const std::string& ssid, const std::string& pass) {
@@ -690,7 +700,7 @@ static bool coverWanted() {
       }
     }
   }
-  if (go) { Guard g; go = state.commands.empty() && !state.volumeTurn && !state.skip.due(millis()); }
+  if (go) { Guard g; go = state.commands.empty() && !state.volumeTurn && state.volumeSet < 0 && !state.skip.due(millis()); }
   if (!go) coming.dropped = true;
   return go;
 }
@@ -876,19 +886,51 @@ static bool sendSkip(const std::string& speaker, bool atOnce) {
   return true;
 }
 
-// Passes on what the knob was turned since the last time, in one request however fast it was.
+// When the speaker last told its volume, or was given one; 0 when it should be asked. Network task only.
+static uint32_t volumeAt = 0;
+
+// Passes on what the knob was turned since the last time, or the volume chosen in the app, in one request
+// however fast it went.
 static void sendVolume(const std::string& speaker) {
   static uint32_t sentAt = 0;
-  int change;
-  { Guard g; change = state.volumeTurn; state.volumeTurn = 0; }
-  if (!change) return;
-  int volume = -1;
-  bool ok = sonos::turnVolume(speaker, change, !sentAt || millis() - sentAt > 3000, volume);
+  int change, level;
+  {
+    Guard g;
+    change = state.volumeTurn;
+    level = state.volumeSet;
+    state.volumeTurn = 0;
+    state.volumeSet = -1;
+  }
+  if (!change && level < 0) return;
+  const bool first = !sentAt || millis() - sentAt > 3000;
+  int volume = level < 0 ? -1 : constrain(level + change, 0, 100);        // the knob was turned after it was chosen
+  bool ok = level < 0 ? sonos::turnVolume(speaker, change, first, volume) : sonos::setVolume(speaker, volume, first);
   sentAt = millis() | 1;
-  LOG("[knob] %+d, volume %d\n", change, volume);
+  volumeAt = ok ? sentAt : 0;
+  LOG("[volume] %s, %+d: now %d\n", level < 0 ? "knob" : "app", change, ok ? volume : -1);
   Guard g;
-  state.volume = ok ? constrain(volume + state.volumeTurn, 0, 100) : -1;     // it may have been turned on meanwhile
+  if (state.volumeSet >= 0) return;                                       // another one was chosen meanwhile
+  state.volume = ok ? constrain(volume + state.volumeTurn, 0, 100) : -1;  // it may have been turned on meanwhile
+  state.roomVolume = state.volume;
   if (!ok) state.volumeUntil = 0;
+}
+
+// The volume for the app. Nothing here needs it, and it changes without a word when somebody uses the Sonos
+// app: so it is looked up every five seconds, but only while somebody asks for the status.
+static void readVolume(const std::string& speaker) {
+  static std::string of;
+  {
+    Guard g;
+    if (!state.statusAt || (int32_t)(millis() - state.statusAt) > 8000) return;
+    if (state.volumeTurn || state.volumeSet >= 0) return;
+  }
+  if (speaker == of && volumeAt && millis() - volumeAt < 5000) return;
+  int volume = -1;
+  bool ok = sonos::groupVolume(speaker, volume);
+  of = speaker;
+  volumeAt = millis() | 1;
+  Guard g;
+  if (ok && !state.volumeTurn && state.volumeSet < 0) state.roomVolume = volume;
 }
 
 static void netTask(void*) {
@@ -906,7 +948,7 @@ static void netTask(void*) {
     std::string me;
     { Guard g; up = state.wifiUp; me = state.ip; }
     if (!up) {
-      { Guard g; state.skip.stop(); }       // not minutes later, when nobody thinks of it any more
+      { Guard g; state.skip.stop(); state.volumeSet = -1; }       // not minutes later, when nobody thinks of it any more
       delay(250);
       forceRooms = true;
       continue;
@@ -938,7 +980,9 @@ static void netTask(void*) {
       heard.queueFor = -1;
       heard.changed = true;
       restsAt = 0;
+      volumeAt = 0;
       Guard g;
+      state.roomVolume = -1;
       state.songs.clear();
       state.songsRight = false;
       state.songCount = 0;
@@ -950,7 +994,7 @@ static void netTask(void*) {
     }
     bool acted = !cmds.empty(), key = false;
     for (const app::Cmd& c : cmds) key = key || c.type == app::CMD_TRANSPORT;
-    if (!hasRoom) { Guard g; state.skip.stop(); }
+    if (!hasRoom) { Guard g; state.skip.stop(); state.volumeSet = -1; }
     else if (sendSkip(room.coordinatorIp, key)) acted = true;           // first: Play and Pause are for the song on the screen
     for (const app::Cmd& c : cmds) {
       if (c.type == app::CMD_REFRESH_ROOMS) forceRooms = true;
@@ -968,7 +1012,10 @@ static void netTask(void*) {
       }
     }
 
-    if (hasRoom) sendVolume(room.coordinatorIp);
+    if (hasRoom) {
+      sendVolume(room.coordinatorIp);
+      if (!failures) readVolume(room.coordinatorIp);
+    }
 
     // The speaker says by itself what changes. As long as that works it is asked only now and then,
     // which leaves the radio free for covers. Where it does not, it is asked every second.

@@ -35,4 +35,29 @@ void main() {
       throwsA(isA<DeckException>().having((DeckException e) => e.message, 'message', contains('not a link'))),
     );
   });
+
+  test('the volume and what the screen shows', () async {
+    final List<String> sent = <String>[];
+    String extra = '';
+    final DeckClient client = DeckClient('tapdeck.local', client: MockClient((http.Request request) async {
+      if (request.method == 'POST') {
+        sent.add('${request.url.path} ${request.bodyFields}');
+        return http.Response('{"ok":true}', 200);
+      }
+      return http.Response('{"version":"0.1.0"$extra}', 200);
+    }));
+
+    DeckStatus status = await client.status(); // firmware that has neither
+    expect(status.volume, isNull);
+    expect(status.gameInFront, isNull);
+
+    extra = ',"volume":34,"game":{"running":true,"title":"Paper Pilot","system":"SNES","front":true}';
+    status = await client.status();
+    expect(status.volume, 34);
+    expect(status.gameInFront, isTrue);
+
+    await client.setVolume(40);
+    await client.showOnScreen(game: false);
+    expect(sent, <String>['/api/volume {level: 40}', '/api/show {what: music}']);
+  });
 }

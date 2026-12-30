@@ -276,14 +276,36 @@ bool command(const std::string& ip, const char* action) {
   return status == 200;
 }
 
-bool turnVolume(const std::string& ip, int change, bool first, int& volume) {
+namespace {
+
+// Has the speaker note how loud each room of the group is, so that they keep those proportions.
+int volumeRequest(const std::string& ip, const char* action, const std::string& args, bool note, std::string* reply) {
   const char* SERVICE = "GroupRenderingControl";
   const char* PATH = "/MediaRenderer/GroupRenderingControl/Control";
-  if (first) soap(ip, PATH, SERVICE, "SnapshotGroupVolume", INSTANCE);
+  if (note) soap(ip, PATH, SERVICE, "SnapshotGroupVolume", INSTANCE);
+  return soap(ip, PATH, SERVICE, action, INSTANCE + args, reply, 2000);
+}
+
+}  // namespace
+
+bool turnVolume(const std::string& ip, int change, bool first, int& volume) {
   std::string reply, v;
-  std::string args = std::string(INSTANCE) + "<Adjustment>" + std::to_string(change) + "</Adjustment>";
-  if (soap(ip, PATH, SERVICE, "SetRelativeGroupVolume", args, &reply, 2000) != 200) return false;
+  std::string args = "<Adjustment>" + std::to_string(change) + "</Adjustment>";
+  if (volumeRequest(ip, "SetRelativeGroupVolume", args, first, &reply) != 200) return false;
   if (!text::xmlTag(reply, "NewVolume", v)) return false;
+  volume = atoi(v.c_str());
+  return true;
+}
+
+bool setVolume(const std::string& ip, int volume, bool first) {
+  std::string reply, args = "<DesiredVolume>" + std::to_string(volume) + "</DesiredVolume>";
+  return volumeRequest(ip, "SetGroupVolume", args, first, &reply) == 200;
+}
+
+bool groupVolume(const std::string& ip, int& volume) {
+  std::string reply, v;
+  if (volumeRequest(ip, "GetGroupVolume", "", true, &reply) != 200) return false;
+  if (!text::xmlTag(reply, "CurrentVolume", v)) return false;
   volume = atoi(v.c_str());
   return true;
 }

@@ -8,6 +8,7 @@ import 'package:tap_deck/app_controller.dart';
 import 'package:tap_deck/model/album.dart';
 import 'package:tap_deck/services/deck_client.dart';
 import 'package:tap_deck/services/zaparoo.dart';
+import 'package:tap_deck/theme/fox_theme.dart';
 import 'package:tap_deck/widgets/fox_widgets.dart';
 
 const Size phone = Size(400, 800);
@@ -227,9 +228,117 @@ void main() {
     expect(playing.dx, greaterThan(wifi.dx));
     expect(playing.dy, tester.getTopLeft(find.text('ADDRESS').first).dy);
 
+    expect(find.text('SCREEN BRIGHTNESS'), findsNothing); // this firmware cannot change it
+
     // One column on a phone, in the old order.
     await resize(tester, phone);
     expect(tester.getTopLeft(find.text('NOW PLAYING')).dx, tester.getTopLeft(find.text('ADDRESS').first).dx);
     expect(leave('BACK'), findsOneWidget);
+  });
+
+  testWidgets('the brightness of the screen is changed with one tap', (WidgetTester tester) async {
+    String level = 'high';
+    final AppController controller = twoCards(
+      open: (String address) => DeckClient(address, client: MockClient((http.Request request) async {
+        if (request.url.path == '/api/rooms') {
+          return http.Response('[]', 200);
+        }
+        if (request.url.path == '/api/brightness') {
+          level = request.bodyFields['level']!;
+          return http.Response('{"ok":true}', 200);
+        }
+        return http.Response(
+          '{"version":"0.1.0","ip":"192.168.1.57","room":{"name":"Kitchen"},"brightness":"$level"}',
+          200,
+        );
+      })),
+    );
+    bool chosen(String label) =>
+        tester.widget<FoxLabel>(find.widgetWithText(FoxLabel, label)).color == FoxColors.text;
+    await controller.refreshDeck();
+    await show(tester, desktop, controller);
+    await tester.tap(find.text('KITCHEN'));
+    await tester.pumpAndSettle();
+    expect(chosen('HIGH'), isTrue);
+    await tester.ensureVisible(find.text('NIGHT'));
+    await tester.tap(find.text('NIGHT'));
+    await tester.pumpAndSettle();
+    expect(level, 'night');
+    expect(chosen('NIGHT'), isTrue);
+    expect(chosen('HIGH'), isFalse);
+  });
+
+  testWidgets('the volume follows a drag, and a tap leaves it alone', (WidgetTester tester) async {
+    int volume = 30;
+    int requests = 0;
+    final AppController controller = twoCards(
+      open: (String address) => DeckClient(address, client: MockClient((http.Request request) async {
+        if (request.url.path == '/api/rooms') {
+          return http.Response('[]', 200);
+        }
+        if (request.url.path == '/api/volume') {
+          requests++;
+          volume = int.parse(request.bodyFields['level']!);
+          return http.Response('{"ok":true}', 200);
+        }
+        return http.Response(
+          '{"version":"0.1.0","ip":"192.168.1.57","room":{"name":"Kitchen"},"volume":$volume}',
+          200,
+        );
+      })),
+    );
+    await controller.refreshDeck();
+    await show(tester, desktop, controller);
+    await tester.tap(find.text('KITCHEN'));
+    await tester.pumpAndSettle();
+    final Finder slider = find.byType(Slider);
+    await tester.ensureVisible(slider);
+    expect(find.widgetWithText(SectionLabel, '30'), findsOneWidget);
+
+    await tester.tapAt(tester.getTopRight(slider) + const Offset(-40, 24));
+    await tester.pumpAndSettle();
+    expect(requests, 0);
+
+    await tester.drag(slider, const Offset(120, 0));
+    await tester.pumpAndSettle();
+    expect(volume, greaterThan(30));
+    expect(volume, lessThan(100));
+    expect(find.widgetWithText(SectionLabel, '$volume'), findsOneWidget);
+  });
+
+  testWidgets('with a game and music at once, one tap changes what the screen shows', (WidgetTester tester) async {
+    bool game = true;
+    String state = 'playing';
+    final AppController controller = twoCards(
+      open: (String address) => DeckClient(address, client: MockClient((http.Request request) async {
+        if (request.url.path == '/api/rooms') {
+          return http.Response('[]', 200);
+        }
+        if (request.url.path == '/api/show') {
+          game = request.bodyFields['what'] == 'game';
+          return http.Response('{"ok":true}', 200);
+        }
+        return http.Response(
+          '{"version":"0.1.0","ip":"192.168.1.57","room":{"name":"Kitchen"},"state":"$state",'
+          '"track":{"title":"Glass Harbor"},"game":{"running":true,"title":"Paper Pilot","front":$game}}',
+          200,
+        );
+      })),
+    );
+    await controller.refreshDeck();
+    await show(tester, desktop, controller);
+    await tester.tap(find.text('KITCHEN'));
+    await tester.pumpAndSettle();
+    expect(find.text('ON ITS SCREEN'), findsOneWidget);
+    expect(find.text('VOLUME'), findsNothing); // this firmware cannot set it
+    await tester.ensureVisible(find.text('MUSIC'));
+    await tester.tap(find.text('MUSIC'));
+    await tester.pumpAndSettle();
+    expect(game, isFalse);
+
+    state = 'stopped';
+    await controller.refreshDeck();
+    await tester.pumpAndSettle();
+    expect(find.text('ON ITS SCREEN'), findsNothing);
   });
 }

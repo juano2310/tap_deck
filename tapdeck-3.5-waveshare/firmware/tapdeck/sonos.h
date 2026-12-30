@@ -57,6 +57,12 @@ bool command(const std::string& ip, const char* action);
 // room is, and keeps those proportions while it goes on. False when it did not do it.
 bool turnVolume(const std::string& ip, int change, bool first, int& volume);
 
+// Sets the volume of the whole group, 0 to 100. `first`: as above.
+bool setVolume(const std::string& ip, int volume, bool first);
+
+// How loud the whole group is, 0 to 100. False when it did not answer.
+bool groupVolume(const std::string& ip, int& volume);
+
 // Replaces the room's queue with the linked album (or playlist, track) and starts it.
 // `preferred` is the account number that worked last time for this service, 0 if none;
 // on success it holds the one that worked.

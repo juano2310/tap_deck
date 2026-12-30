@@ -42,12 +42,15 @@ class DeckStatus {
     required this.cardLink,
     required this.writeState,
     required this.writeMessage,
+    this.volume,
+    this.brightness = '',
     this.use = '',
     this.mister = '',
     this.misterConnected = false,
     this.gameRunning = false,
     this.gameTitle = '',
     this.gameSystem = '',
+    this.gameInFront,
   });
 
   final String version;
@@ -73,6 +76,13 @@ class DeckStatus {
   final String writeState;
   final String writeMessage;
 
+  /// The room's volume, 0 to 100, and -1 while the speaker has not said it. Null for firmware that
+  /// cannot set it.
+  final int? volume;
+
+  /// high, medium, low or night; empty for firmware from before there was a choice.
+  final String brightness;
+
   /// music, games or both; empty for firmware from before there was a choice.
   final String use;
 
@@ -82,6 +92,10 @@ class DeckStatus {
   final bool gameRunning;
   final String gameTitle;
   final String gameSystem;
+
+  /// While a game and music run at once: the screen shows the game. Null for firmware from before this
+  /// could be chosen here.
+  final bool? gameInFront;
 
   static DeckStatus fromJson(Map<String, Object?> j) {
     Map<String, Object?> part(String key) => (j[key] as Map<String, Object?>?) ?? <String, Object?>{};
@@ -109,12 +123,15 @@ class DeckStatus {
       cardLink: (card['link'] as String?) ?? '',
       writeState: (write['state'] as String?) ?? 'idle',
       writeMessage: (write['message'] as String?) ?? '',
+      volume: (j['volume'] as num?)?.toInt(),
+      brightness: (j['brightness'] as String?) ?? '',
       use: (j['use'] as String?) ?? '',
       mister: (mister['address'] as String?) ?? '',
       misterConnected: (mister['connected'] as bool?) ?? false,
       gameRunning: (game['running'] as bool?) ?? false,
       gameTitle: (game['title'] as String?) ?? '',
       gameSystem: (game['system'] as String?) ?? '',
+      gameInFront: game['front'] as bool?,
     );
   }
 }
@@ -203,6 +220,16 @@ class DeckClient {
 
   /// Ends the game on the MiSTer, without saving it.
   Future<void> stopGame() => _post('/api/game', <String, String>{'action': 'stop'});
+
+  /// What the screen shows while a game and music run at once.
+  Future<void> showOnScreen({required bool game}) =>
+      _post('/api/show', <String, String>{'what': game ? 'game' : 'music'});
+
+  /// The volume of the room, and of the rooms grouped with it: 0 to 100.
+  Future<void> setVolume(int level) => _post('/api/volume', <String, String>{'level': '$level'});
+
+  /// How bright the screen is: high, medium, low or night. At once, without a restart.
+  Future<void> setBrightness(String level) => _post('/api/brightness', <String, String>{'level': level});
 
   /// What the device is for (music, games or both) and where the MiSTer is. It restarts.
   Future<void> setUse(String use, String mister) =>

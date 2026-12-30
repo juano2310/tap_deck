@@ -104,6 +104,7 @@ void handleStatus() {
   {
   Guard g;
   const State& s = state;
+  state.statusAt = millis() | 1;
   o += "\"name\":\"" DEVICE_NAME "\",\"version\":\"" FW_VERSION "\",\"board\":\"" BOARD_ID "\",\"host\":\"" HOSTNAME ".local\",";
   o += "\"ip\":" + js(s.ip) + ",";
   o += "\"wifi\":{\"ap\":" + String(s.apMode ? "true" : "false") + ",\"ssid\":" + js(s.ssid) + ",\"rssi\":" + String(WiFi.RSSI()) + "},";
@@ -119,11 +120,12 @@ void handleStatus() {
   o += "\"memory\":{\"free\":" + String((unsigned)ESP.getFreeHeap()) + ",\"low\":" + String((unsigned)ESP.getMinFreeHeap()) +
        ",\"block\":" + String((unsigned)ESP.getMaxAllocHeap()) + "},";
   o += "\"radio\":{\"power\":" + String(radio::correction()) + ",\"calibration\":" + String(radio::calibration()) + "},";
+  o += "\"volume\":" + String(s.use == USE_GAMES ? -1 : s.roomVolume) + ",";
   o += "\"brightness\":\"" + String(levels[s.brightness]) + "\",";
   static const char* const uses[] = {"music", "games", "both"};
   o += "\"use\":\"" + String(uses[s.use]) + "\",\"mister\":{\"address\":" + js(s.mister) + ",\"connected\":" + String(s.misterSeen ? "true" : "false") + "},";
   o += "\"game\":{\"running\":" + String(s.gameOn ? "true" : "false") + ",\"title\":" + js(s.gameOn ? s.gameTitle : "") +
-       ",\"system\":" + js(s.gameOn ? s.gameSystem : "") + "},";
+       ",\"system\":" + js(s.gameOn ? s.gameSystem : "") + ",\"front\":" + String(s.gameFront ? "true" : "false") + "},";
   o += "\"card\":{\"present\":" + String(s.cardPresent ? "true" : "false") + ",\"uid\":" + js(s.cardUid) + ",\"link\":" + js(s.cardLink) + "},";
   o += "\"write\":{\"state\":" + js(s.writeState) + ",\"message\":" + js(s.writeMessage) + ",\"link\":" + js(s.writeLink) + "}}";
   }
@@ -197,6 +199,29 @@ void handleGame() {
   if (arg("action") != "stop") return sendError(400, "action must be stop.");
   if (used() == USE_MUSIC) return sendError(409, "Games are off in the settings.");
   stopGame();
+  sendJson(200, "{\"ok\":true}");
+}
+
+// While a game and music run at once: which of them the screen shows.
+void handleShow() {
+  std::string what = arg("what");
+  if (what != "game" && what != "music") return sendError(400, "what must be game or music.");
+  bool on;
+  {
+    Guard g;
+    on = state.gameOn;
+    if (on) state.gameFront = what == "game";
+  }
+  if (!on) return sendError(409, "No game runs.");
+  sendJson(200, "{\"ok\":true}");
+}
+
+void handleVolume() {
+  std::string level = arg("level");
+  int v = level.empty() || level.size() > 3 || level.find_first_not_of("0123456789") != std::string::npos ? -1 : atoi(level.c_str());
+  if (v < 0 || v > 100) return sendError(400, "level must be a number from 0 to 100.");
+  if (used() == USE_GAMES) return sendError(409, "Music is off in the settings.");
+  if (!setVolume(v)) return sendError(409, "Choose a room first.");
   sendJson(200, "{\"ok\":true}");
 }
 
@@ -306,6 +331,8 @@ void webBegin() {
   server.on("/api/transport", HTTP_POST, handleTransport);
   server.on("/api/game", HTTP_POST, handleGame);
   server.on("/api/games", HTTP_POST, handleGames);
+  server.on("/api/show", HTTP_POST, handleShow);
+  server.on("/api/volume", HTTP_POST, handleVolume);
   server.on("/api/brightness", HTTP_POST, handleBrightness);
   server.on("/api/wifi", HTTP_POST, handleWifi);
   server.on("/api/networks", HTTP_GET, handleNetworks);

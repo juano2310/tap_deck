@@ -469,6 +469,61 @@ class FoxChoice<T> extends StatelessWidget {
   }
 }
 
+/// A line with a handle, for a number from 0 to 100. The handle follows a drag from where it is, wherever the
+/// finger lands, and a tap does not move it: a volume must not jump. [value] is null while it is not known.
+class FoxSlider extends StatelessWidget {
+  const FoxSlider({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    required this.onChangeEnd,
+  });
+
+  final String label;
+  final int? value;
+  final ValueChanged<int> onChanged;
+  final VoidCallback onChangeEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final int? now = value;
+    return Semantics(
+      label: label,
+      child: SliderTheme(
+        // The line starts and ends at the page margin: the clear area round the handle is as wide as that.
+        data: const SliderThemeData(
+          trackHeight: 2,
+          trackShape: RectangularSliderTrackShape(),
+          activeTrackColor: FoxColors.text,
+          inactiveTrackColor: FoxColors.line,
+          disabledActiveTrackColor: FoxColors.line,
+          disabledInactiveTrackColor: FoxColors.line,
+          thumbColor: FoxColors.text,
+          disabledThumbColor: FoxColors.faint,
+          thumbShape: RoundSliderThumbShape(enabledThumbRadius: 8, disabledThumbRadius: 8, elevation: 0, pressedElevation: 0),
+          overlayColor: Colors.transparent,
+          overlayShape: RoundSliderOverlayShape(overlayRadius: FoxSpace.page),
+        ),
+        child: Slider(
+          value: (now ?? 0).clamp(0, 100).toDouble(),
+          max: 100,
+          allowedInteraction: SliderInteraction.slideOnly,
+          semanticFormatterCallback: (double v) => '${v.round()}',
+          onChanged: now == null
+              ? null
+              : (double v) {
+                  if (v.round() != now) {
+                    onChanged(v.round()); // a tap reports the value that is there already
+                  }
+                },
+          onChangeEnd: (double v) => onChangeEnd(),
+        ),
+      ),
+    );
+  }
+}
+
 /// Rectangular button with an uppercase label. [filled] is the primary action.
 class FoxButton extends StatelessWidget {
   const FoxButton({super.key, required this.label, required this.onPressed, this.filled = false});

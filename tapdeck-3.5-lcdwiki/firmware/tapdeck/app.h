@@ -50,6 +50,10 @@ struct State {
   int volume = -1;                 // of the room's group, 0 to 100; -1 when not known
   int volumeTurn = 0;              // turned but not sent to the speaker yet
   uint32_t volumeUntil = 0;        // the screen shows the volume until then
+  // the volume in the app
+  int roomVolume = -1;             // as last heard from the speaker; -1 when not known
+  int volumeSet = -1;              // chosen but not sent to the speaker yet; -1: nothing
+  uint32_t statusAt = 0;           // when somebody last asked for the status: only then the volume is looked up
   // games on a MiSTer (games.cpp)
   Use use = USE_MUSIC;             // this and the address only change with a restart
   std::string mister;              // "mister.local" or "192.168.1.60", with or without a port
@@ -96,6 +100,7 @@ void startGame(const std::string& script);
 void stopGame();
 void cancelWrite();
 void setBrightness(Brightness level);      // at once, and kept
+bool setVolume(int level);                 // of the room's group, 0 to 100. False: there is no room to set it in
 void saveWifi(const std::string& ssid, const std::string& pass);   // stores and restarts
 void saveUse(Use use, const std::string& mister);                  // the same
 // The song on the screen: the one that plays, or the one gone to from there. The caller holds the lock.
