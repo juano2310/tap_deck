@@ -53,6 +53,7 @@ struct State {
   // card on the pad
   bool cardPresent = false;
   std::string cardUid, cardLink;
+  bool toMusic = false;            // a music card was put down: whatever lies over the music is closed
   std::string tappedLink;          // the card before, when it was only tapped: tapped again, its album starts over
   // writing a card
   bool writeArmed = false;

@@ -244,7 +244,11 @@ static void playLink(const std::string& link) {
   sharelink::Item it;
   if (!sharelink::parse(link, it)) { app::message(false, "Card", "Link not recognised.", link.substr(0, 30)); return; }
   sonos::Room room;
-  if (!currentRoom(room)) { app::message(false, "Card", "Choose a room first."); return; }
+  if (!currentRoom(room)) {
+    { Guard g; state.loadingUntil = 0; }
+    app::message(false, "Card", "Choose a room first.");
+    return;
+  }
   { Guard g; state.loadingUntil = millis() + 8000; }
   char key[8];
   snprintf(key, sizeof(key), "sn%d", (int)it.service);
@@ -276,12 +280,6 @@ static void setTransport(int t, uint32_t now) {
   state.track.position = positionNow(now);
   state.trackAt = now;
   state.transport = t;
-}
-
-// The caller holds the lock.
-static void musicPlays() {
-  state.loadingUntil = 0;
-  if (state.messageTag == "Card" && state.messageOk) state.messageUntil = 0;   // "Starting." has done its job
 }
 
 // A line-in or a radio station that was stopped is shown as paused: Play brings it back. Not so the
@@ -366,7 +364,7 @@ static void readEvents() {
       if (e.transport >= 0) e.transport = shownAs(e.transport, state.track);
       // Between two tracks a speaker is "changing" for a moment: no reason to show that it loads.
       if (e.transport >= 0 && e.transport != state.transport && !(e.transport == 3 && state.transport == 1)) setTransport(e.transport, now);
-      if (e.transport == 1) musicPlays();
+      if (e.transport == 1) state.loadingUntil = 0;
     }
     LOG("[events] state %d%s\n", e.transport, other ? ", another track" : "");
     if (e.hasTrack && t.follows) heard.regrouped = true;
@@ -395,7 +393,7 @@ static void playCard(const sonos::Room& room, const std::string& me, const std::
     goesOn = sharelink::parse(link, it) && sharelink::isAt(it, state.playedFrom) && state.transport != 0;
     waits = goesOn && state.transport == 2;
     if (waits) setTransport(1, millis());
-    if (goesOn) musicPlays();
+    if (goesOn) state.loadingUntil = 0;
   }
   if (goesOn) LOG("[nfc] the room has its music already: it %s\n", waits ? "goes on" : "plays on");
   if (!goesOn || (waits && !sonos::command(room.coordinatorIp, "Play"))) playLink(link);
@@ -859,10 +857,13 @@ static void netTask(void*) {
         if (same && positionNow(heard.lastAnswer) == track.position + 1) track.position++;
         if (told && !heard.missedAt && (track.title != state.track.title || t != state.transport)) heard.missedAt = heard.lastAnswer | 1;
         state.transport = t;
-        state.track = track;
-        state.trackAt = heard.lastAnswer;
-        state.trackValid = !track.title.empty();
-        if (t == 1) musicPlays();
+        // No song yet while an album loads: the one before stays on the screen until there is.
+        if (!track.title.empty() || !state.loadingUntil || due(state.loadingUntil)) {
+          state.track = track;
+          state.trackAt = heard.lastAnswer;
+          state.trackValid = !track.title.empty();
+        }
+        if (t == 1) state.loadingUntil = 0;
       } else {
         if (++failures % 3 == 0) forceRooms = true;       // the speaker may have a new address or a new group
         // A bad moment on the radio is no reason to clear the screen and load the cover again.
@@ -945,8 +946,13 @@ static bool onCard(const uint8_t* uid, uint8_t n, bool lyingThere) {
         again = link == state.tappedLink;
         state.tappedLink.clear();
         goesOn = !again && state.trackValid && state.transport != 0 && sharelink::isAt(it, state.playedFrom);
+        // No page in between: what is on the screen stays until the album is there.
+        state.messageUntil = 0;
+        if (!lyingThere) {
+          state.toMusic = true;
+          if (!goesOn) state.loadingUntil = (millis() + 8000) | 1;
+        }
       }
-      if (!lyingThere && !goesOn) app::message(true, "Card", "Starting.", app::describe(it), "", 6000);
       app::push(lyingThere ? app::CMD_PLAY_IF_QUIET : again ? app::CMD_PLAY_LINK : app::CMD_PLAY_CARD, link);
     } else {
       app::message(false, "Card", "Link not recognised.", link.substr(0, 30));
@@ -1079,7 +1085,11 @@ static void buildModel(ui::Model& m) {
   const app::State& s = state;
   bool msg = s.messageUntil && (int32_t)(s.messageUntil - now) > 0;
   bool loading = s.loadingUntil && (int32_t)(s.loadingUntil - now) > 0;
-  bool music = s.trackValid && (s.transport != 0 || loading);
+  // A room is quiet for a moment before another album starts. The song before stays on the screen until
+  // then, but where nothing played it is not brought back.
+  static bool shown = false;
+  bool music = s.trackValid && (s.transport != 0 || (loading && shown));
+  shown = music;
   m.updatePercent = updater::percent();
   m.pairCode = ble::pairingCode();
   if (m.updatePercent >= 0) m.screen = ui::UPDATE;
@@ -1100,6 +1110,7 @@ static void buildModel(ui::Model& m) {
   else if (!s.sonosSeen) { m.status = ui::ST_MUTED; m.statusText = "Searching"; }
   else if (s.roomUuid.empty()) { m.status = ui::ST_ALERT; m.statusText = "No room"; }
   else if (!s.nfcOk) { m.status = ui::ST_ALERT; m.statusText = "No reader"; }
+  else if (loading) { m.status = ui::ST_MUTED; m.statusText = "Loading"; }
   else { m.status = ui::ST_OK; m.statusText = "Ready"; }
 
   m.room = m.gamesOnly ? s.mister : s.roomName;
@@ -1366,6 +1377,11 @@ void loop() {
   bool down = board::touch(x, y);
   if (down) { lastX = x; lastY = y; misses = 0; }
   else if (misses < 3 && ++misses < 3) { down = true; x = lastX; y = lastY; }
+  {
+    Guard g;
+    if (state.toMusic) page = Page::NONE;
+    state.toMusic = false;
+  }
   ui::Model m;
   buildModel(m);
   if (down && m.screen == ui::MESSAGE) { Guard g; state.messageUntil = 0; }   // a tap dismisses a message
