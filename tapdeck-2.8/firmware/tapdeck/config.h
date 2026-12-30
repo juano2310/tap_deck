@@ -36,4 +36,4 @@
 #define PIN_LED_G 16
 #define PIN_LED_B 17
 
-#define BACKLIGHT_PERCENT 80        // steady; the screen never dims
+#define BACKLIGHT_PERCENTS {80, 40, 15, 5}      // High, Medium, Low and Night. Steady: the screen never dims by itself

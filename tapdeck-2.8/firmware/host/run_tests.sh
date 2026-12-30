@@ -60,13 +60,16 @@ check "wide cover, whole" "$(./host whole ../../../assets/demo/cover.jpg 1 2)" "
 check "small tall cover, whole" "$(./host whole ../../../assets/demo/cover.jpg 8 4)" "rc=0 wrong=0, in hundredths: from 25 0, size 50 100"
 check "taps on the game and the music" "$(./host taps | sed 's/ $//' | tr '\n' '/')" "- stop - - | music stop - music/prev toggle next menu | prev toggle next game/- toggle - menu/"
 
+check "a menu with all its rows: each can be tapped" "$(./host menu 5)" "-: 45/row 0: 45/row 1: 45/row 9: 45/row 3: 45/row 4: 43/back: 52/"
+
 # The knob: pressed it opens the menu, turned it goes from row to row, pressed again it takes one.
 check "knob: turning opens nothing, a press the menu" "$(./host knob 7 3 -2 p)" "menu/"
 check "knob: another room, two on from the one chosen" "$(./host knob 7 p p 2 p)" "menu/room/pick 4/"
 check "knob: the last room" "$(./host knob 7 p p 99 -1 p)" "menu/room/pick 6/"
 check "knob: rooms on the next page" "$(./host knob 10 p p 6 p)" "menu/room/pick 8/"
 check "knob: back from the rooms, back from the menu" "$(./host knob 7 p p 9 p 9 p)" "menu/room/back/back/"
-check "knob: a page of the menu starts on what is chosen" "$(./host knob 7 p 1 p p)" "menu/use/for both/"
+check "knob: a page of the menu starts on what is chosen" "$(./host knob 7 p 2 p p)" "menu/use/for both/"
+check "knob: one brightness after the other" "$(./host knob 7 p 1 p 2 p 1 p -3 p)" "menu/brightness/low/night/high/"
 check "knob: after a touch it first shows where it is" "$(./host knob 7 p touch 2 p)" "menu/room/"
 check "knob: no speakers" "$(./host knob 0 p p p)" "menu/room/back/"
 

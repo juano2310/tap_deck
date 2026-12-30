@@ -58,7 +58,7 @@ extern const Font fontBody;      // Inter Medium 18: sentences, artist
 extern const Font fontWordmark;  // Inter Bold 16
 extern const Font fontLabel;     // JetBrains Mono Bold 14: uppercase legends
 extern const Font fontMono;      // JetBrains Mono Medium 18: data
-extern const Font fontSmall;     // JetBrains Mono Medium 12: the network address only
+extern const Font fontSmall;     // JetBrains Mono Medium 12: the network address, and the version under the menu
 extern const Font fontArrow;     // Inter Medium 32: the < > and arrow glyphs
 extern const Font fontIcon;      // our icons, 96 square: from assets/icons/icons.py, their middle on the baseline
 

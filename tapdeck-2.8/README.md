@@ -108,11 +108,16 @@ the cover of the song that plays, then the rows. While a game runs as well, that
 |---|---|
 | Room | Shows the list of rooms: the music cards play there from then on |
 | Show game, Show music | Brings the other one to the front. Only there while a game and music run at once |
+| Brightness | How bright the screen is: High (as it comes), Medium, Low or Night. It changes at once, and the page stays open to try another |
 | Use for | Music, games or both. Only there once the [MiSTer's address](../README.md#games-on-a-mister) is saved. A change restarts the Tap Deck |
 | Wi-Fi | New network: restarts and opens `TapDeck-Setup`, to join with a phone. The old network is kept until a new one is given; to go back to it, press the knob or tap the upper right corner |
 
 Under the rows are the device's address and its version, when there is room for them. Left alone for 30 seconds, the
 menu closes by itself. Play and pause are on the screen.
+
+The brightness can also be changed on http://tapdeck.local and in the app, under Device. For other programs:
+`POST /api/brightness` with `level` (`high`, `medium`, `low` or `night`); `GET /api/status` has `brightness`. How much
+light each level gives is `BACKLIGHT_PERCENTS` in `config.h`.
 
 ## Printing
 

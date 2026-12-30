@@ -35,6 +35,7 @@ button{flex:1;height:48px;border:1px solid #f2f1ec;background:transparent;color:
 <div class="acts"><button class="f" onclick="wifi()">Join</button></div>
 <span class="lab" id="what">Album link</span><div class="row"><input id="url" placeholder="Paste a share link" autocapitalize="off"></div>
 <div class="acts"><button onclick="act('play')">Play</button><button onclick="act('write')">Write card</button></div>
+<span class="lab">Brightness</span><div class="acts" id="level"><button onclick="bright('high')">High</button><button onclick="bright('medium')">Medium</button><button onclick="bright('low')">Low</button><button onclick="bright('night')">Night</button></div>
 <span class="lab">Use for</span><div class="row"><input id="mister" placeholder="MiSTer address, for games" autocapitalize="off" autocorrect="off"></div>
 <div class="acts" id="use"><button onclick="use('music')">Music</button><button onclick="use('games')">Games</button><button onclick="use('both')">Both</button></div>
 <span class="lab">Firmware</span><div class="row" id="fw">...</div>
@@ -44,6 +45,8 @@ const $=i=>document.getElementById(i);const post=(p,b)=>fetch(p,{method:'POST',h
 function say(t){$('st').textContent=t}
 function wifi(){post('/api/wifi',{ssid:$('ssid').value,pass:$('pass').value}).then(()=>say('Saved. Restarting and joining the network.'))}
 function use(u){post('/api/games',{use:u,mister:$('mister').value.trim()}).then(r=>say(r.error||'Saved. Restarting.'))}
+const lit=l=>[...$('level').children].forEach(b=>b.className=b.textContent.toLowerCase()==l?'f':'');
+function bright(l){post('/api/brightness',{level:l}).then(r=>r.error?say(r.error):lit(l))}
 function act(a){post('/api/'+a,{url:$('url').value}).then(r=>say(r.error||(a=='write'?'Hold a blank card on the pad.':'Starting.')))}
 const FEED=")HTML" FIRMWARE_FEED R"HTML(";let board='',busy=false,shown=-1;
 function flash(blob){if(busy)return;busy=true;const x=new XMLHttpRequest();x.open('POST','/api/update');x.setRequestHeader('X-Tap-Deck','1');x.setRequestHeader('Content-Type','application/octet-stream');
@@ -52,10 +55,10 @@ x.onload=()=>{let e='';try{e=JSON.parse(x.response).error||''}catch(_){}busy=!e;
 x.onerror=()=>{busy=false;$('fw').textContent='The connection was lost. Try again.'};x.send(blob)}
 async function latest(){if(busy)return;$('fw').textContent='Downloading.';try{const m=await(await fetch(FEED+'manifest.json',{cache:'no-store'})).json(),f=m.boards[board].app;const r=await fetch(FEED+f.file);if(!r.ok)throw 0;flash(await r.blob())}catch(_){$('fw').textContent='The new version could not be downloaded. Is this phone or computer online?'}}
 function tick(){if(busy)return;fetch('/api/status').then(r=>r.json()).then(s=>{if(!board){board=s.board;$('fw').textContent='Version '+s.version;fetch(FEED+'manifest.json',{cache:'no-store'}).then(r=>r.json()).then(m=>{if(!busy)$('fw').textContent=m.version==s.version?'Version '+s.version+', the latest.':'Version '+s.version+'. Version '+m.version+' is available.'}).catch(()=>{})}
-$('tag').textContent=s.wifi.ap?'Setup':(s.room.name||'No room');$('dot').className='dot'+(s.wifi.ap?'':' ok');
+$('tag').textContent=s.wifi.ap?'Setup':(s.room.name||'No room');$('dot').className='dot'+(s.wifi.ap?'':' ok');lit(s.brightness);
 const n=['music','games','both'].indexOf(s.use);if(shown!=n){shown=n;$('mister').value=s.mister.address;[...$('use').children].forEach((b,i)=>b.className=i==n?'f':'');
 if(n){$('what').textContent=n==1?'Game':'Album link or game';$('url').placeholder=n==1?'@System/Title':'Share link, or @System/Title'}}
-$('head').textContent=s.wifi.ap?'Join Wi-Fi.':(s.game.title||s.track.title||'Tap a card.');if(!$('st').textContent)say(s.wifi.ap?'Enter your network below.':s.ip)}).catch(()=>{})}
+$('head').textContent=s.wifi.ap?'Join Wi-Fi.':(s.game.title||s.track.title||'Place a card.');if(!$('st').textContent)say(s.wifi.ap?'Enter your network below.':s.ip)}).catch(()=>{})}
 tick();setInterval(tick,3000);
 </script></body></html>)HTML";
 
@@ -76,6 +79,8 @@ String json(const std::string& s) {
 namespace {
 
 String js(const std::string& s) { return json(s); }
+
+const char* const levels[] = {"high", "medium", "low", "night"};      // in the order of Brightness
 
 void cors() {
   server.sendHeader("Access-Control-Allow-Origin", "*");
@@ -113,6 +118,7 @@ void handleStatus() {
   o += "\"memory\":{\"free\":" + String((unsigned)ESP.getFreeHeap()) + ",\"low\":" + String((unsigned)ESP.getMinFreeHeap()) +
        ",\"block\":" + String((unsigned)ESP.getMaxAllocHeap()) + "},";
   o += "\"radio\":{\"power\":" + String(radio::correction()) + ",\"calibration\":" + String(radio::calibration()) + "},";
+  o += "\"brightness\":\"" + String(levels[s.brightness]) + "\",";
   static const char* const uses[] = {"music", "games", "both"};
   o += "\"use\":\"" + String(uses[s.use]) + "\",\"mister\":{\"address\":" + js(s.mister) + ",\"connected\":" + String(s.misterSeen ? "true" : "false") + "},";
   o += "\"game\":{\"running\":" + String(s.gameOn ? "true" : "false") + ",\"title\":" + js(s.gameOn ? s.gameTitle : "") +
@@ -190,6 +196,16 @@ void handleGame() {
   if (used() == USE_MUSIC) return sendError(409, "Games are off in the settings.");
   stopGame();
   sendJson(200, "{\"ok\":true}");
+}
+
+void handleBrightness() {
+  std::string level = arg("level");
+  for (int i = 0; i < 4; i++) {
+    if (level != levels[i]) continue;
+    setBrightness((Brightness)i);
+    return sendJson(200, "{\"ok\":true}");
+  }
+  sendError(400, "level must be high, medium, low or night.");
 }
 
 // What the device is for, and where the MiSTer is. Without `mister` the address stays as it is.
@@ -288,6 +304,7 @@ void webBegin() {
   server.on("/api/transport", HTTP_POST, handleTransport);
   server.on("/api/game", HTTP_POST, handleGame);
   server.on("/api/games", HTTP_POST, handleGames);
+  server.on("/api/brightness", HTTP_POST, handleBrightness);
   server.on("/api/wifi", HTTP_POST, handleWifi);
   server.on("/api/networks", HTTP_GET, handleNetworks);
   server.onNotFound([]() {

@@ -262,15 +262,47 @@ int main(int argc, char** argv) {
     printf("\n");
     return 0;
   }
+  // A finger down the middle of a menu of <n> rows: what is there, and how many pixels of it. "stale" when a
+  // row that goes away leaves something behind.
+  if (cmd == "menu" && argc > 2) {
+    const std::vector<ui::Row> all = {{ui::I_ROOM, "Room", "Room 2", false}, {ui::I_GAME, "Show game", "A Game", false},
+                                      {ui::I_BRIGHTNESS, "Brightness", "High", false}, {ui::I_USE, "Use for", "Both", false}, {ui::I_WIFI, "Wi-Fi", "Home", false}};
+    ui::Model m;
+    m.screen = ui::MENU;
+    m.menuTitle = "Menu";
+    m.menu.assign(all.begin(), all.begin() + atoi(argv[2]));
+    ui::render(m, 0);
+    std::string last;
+    int tall = 0;
+    for (int y = 0; y <= gfx::H; y++) {
+      std::string at;
+      if (y < gfx::H) {
+        ui::touch(m, true, gfx::W / 2, y);
+        ui::Event e = ui::touch(m, false, 0, 0);
+        at = e.action == ui::A_BACK ? "back" : e.action == ui::A_PICK_ITEM ? "row " + std::to_string(e.index) : "-";
+      }
+      if (at != last && !last.empty()) { printf("%s: %d/", last.c_str(), tall); tall = 0; }
+      last = at;
+      tall++;
+    }
+    m.menu.pop_back();
+    ui::render(m, 0);
+    std::vector<uint16_t> had(fb, fb + gfx::W * gfx::H);
+    ui::invalidate();
+    ui::render(m, 0);
+    printf(memcmp(had.data(), fb, sizeof(fb)) ? "stale\n" : "\n");
+    return 0;
+  }
   // The knob, from the Playing screen on: knob <n rooms> and then how far it is turned, or p for a press.
   // Screens follow each other as in main.cpp. Prints what each step did, and where Back or a pick leads;
   // "stale" when the screen is not what it would be if all of it was drawn anew.
   if (cmd == "knob" && argc > 2) {
-    static const char* const items[] = {"room", "game", "music", "use", "wifi", "for music", "for games", "for both", "new wifi"};
+    static const char* const items[] = {"room", "game", "music", "use", "wifi", "for music", "for games", "for both", "new wifi",
+                                        "brightness", "high", "medium", "low", "night"};
     ui::Model m;
     m.screen = ui::PLAYING;
     m.menuTitle = "Menu";
-    m.menu = {{ui::I_ROOM, "Room", "Room 2", false}, {ui::I_USE, "Use for", "Both", false}, {ui::I_WIFI, "Wi-Fi", "Home", false}};
+    m.menu = {{ui::I_ROOM, "Room", "Room 2", false}, {ui::I_BRIGHTNESS, "Brightness", "High", false}, {ui::I_USE, "Use for", "Both", false}, {ui::I_WIFI, "Wi-Fi", "Home", false}};
     for (int i = 0; i < atoi(argv[2]); i++) m.rooms.push_back("Room " + std::to_string(i));
     m.roomSelected = 2;
     ui::render(m, 0);
@@ -292,6 +324,11 @@ int main(int argc, char** argv) {
         else if (e.index == ui::I_USE) {
           m.menuTitle = "Use for";
           m.menu = {{ui::I_FOR_MUSIC, "Music", "", false}, {ui::I_FOR_GAMES, "Games", "", false}, {ui::I_FOR_BOTH, "Both", "", true}};
+        } else if (e.index == ui::I_BRIGHTNESS || e.index >= ui::I_BRIGHT_HIGH) {      // a level is taken at once, and its page stays
+          int level = e.index == ui::I_BRIGHTNESS ? 0 : e.index - ui::I_BRIGHT_HIGH;
+          m.menuTitle = "Brightness";
+          m.menu = {{ui::I_BRIGHT_HIGH, "High", "", level == 0}, {ui::I_BRIGHT_MEDIUM, "Medium", "", level == 1},
+                    {ui::I_BRIGHT_LOW, "Low", "", level == 2}, {ui::I_BRIGHT_NIGHT, "Night", "", level == 3}};
         }
       } else if (e.action != ui::A_NONE) printf("?/");
       ui::render(m, 0);
@@ -497,16 +534,20 @@ int main(int argc, char** argv) {
     m.rooms = {"Bedroom", "Kitchen", "Living Room", "Office", "Patio", "Studio"}; m.roomSelected = 2;
     auto byKnob = [&]() { ui::Model p; p.screen = ui::PLAYING; ui::render(p, 0); ui::knob(p, 0, true); };       // it was opened with the knob: that shows where it is
     m.menuTitle = "Menu"; m.menuFoot = {m.address, "Version 1.2.3"};
-    m.menu = {{ui::I_ROOM, "Room", "Living Room", false}, {ui::I_WIFI, "Wi-Fi", "Home", false}};
+    m.menu = {{ui::I_ROOM, "Room", "Living Room", false}, {ui::I_BRIGHTNESS, "Brightness", "High", false}, {ui::I_WIFI, "Wi-Fi", "Home", false}};
     m.screen = ui::MENU;
     byKnob();
     shot(m, out + "/menu.ppm");
     ui::knob(m, 9, false);
     shot(m, out + "/menu_back.ppm");
     m.menu = {{ui::I_ROOM, "Room", "Upstairs Guest Room and the Hall", false}, {ui::I_GAME, "Show game", "Moon Patrol Deluxe", false},
-              {ui::I_USE, "Use for", "Both", false}, {ui::I_WIFI, "Wi-Fi", "A network with quite a long name", false}};
+              {ui::I_BRIGHTNESS, "Brightness", "Medium", false}, {ui::I_USE, "Use for", "Both", false}, {ui::I_WIFI, "Wi-Fi", "A network with quite a long name", false}};
     byKnob();
     shot(m, out + "/menu_full.ppm");
+    m.menuTitle = "Brightness"; m.menuFoot.clear();
+    m.menu = {{ui::I_BRIGHT_HIGH, "High", "", false}, {ui::I_BRIGHT_MEDIUM, "Medium", "", true}, {ui::I_BRIGHT_LOW, "Low", "", false}, {ui::I_BRIGHT_NIGHT, "Night", "", false}};
+    byKnob();
+    shot(m, out + "/menu_brightness.ppm");
     m.menuTitle = "Use for"; m.menuFoot = {"A change restarts the Tap Deck."};
     m.menu = {{ui::I_FOR_MUSIC, "Music", "", false}, {ui::I_FOR_GAMES, "Games", "", false}, {ui::I_FOR_BOTH, "Both", "", true}};
     byKnob();
@@ -535,6 +576,6 @@ int main(int argc, char** argv) {
     shot(m, out + "/message_link.ppm");
     return 0;
   }
-  fprintf(stderr, "usage: host share <link> | ndef <uri or game> | card <hex> | zap <json> | zapsend <game> | game <text> | mister <address> | whole <jpg> <n> <n> | source <uri> <didl> [name [room [icon]]] | taps | knob <n> <steps or p> ... | topo <file> | xml <file> | art <jpg> <ppm> [pieces] | cover <url> <size> | url <url> | ui <dir> [jpg]\n");
+  fprintf(stderr, "usage: host share <link> | ndef <uri or game> | card <hex> | zap <json> | zapsend <game> | game <text> | mister <address> | whole <jpg> <n> <n> | source <uri> <didl> [name [room [icon]]] | taps | menu <n> | knob <n> <steps or p> ... | topo <file> | xml <file> | art <jpg> <ppm> [pieces] | cover <url> <size> | url <url> | ui <dir> [jpg]\n");
   return 2;
 }

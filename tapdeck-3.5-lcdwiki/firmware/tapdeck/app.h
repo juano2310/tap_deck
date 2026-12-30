@@ -10,6 +10,7 @@
 namespace app {
 
 enum Use { USE_MUSIC, USE_GAMES, USE_BOTH };      // what the device is for, as kept in the settings
+enum Brightness { BRIGHT_HIGH, BRIGHT_MEDIUM, BRIGHT_LOW, BRIGHT_NIGHT };      // of the screen, as kept in the settings
 
 // PLAY_LINK starts from the beginning. PLAY_CARD goes on when the room has that music already.
 // PLAY_IF_QUIET only starts when nothing plays.
@@ -23,6 +24,7 @@ struct State {
   bool apMode = false, wifiUp = false, nfcOk = false, sonosSeen = false;
   uint32_t wifiLostAt = 0;         // when it was last lost; 0 before the first time it was joined
   std::string ip, ssid;
+  Brightness brightness = BRIGHT_HIGH;
   std::vector<sonos::Room> rooms;
   std::string roomUuid, roomName;
   // now playing
@@ -84,6 +86,7 @@ bool armWrite(const std::string& link, std::string& what);   // false: neither a
 void startGame(const std::string& script);
 void stopGame();
 void cancelWrite();
+void setBrightness(Brightness level);      // at once, and kept
 void saveWifi(const std::string& ssid, const std::string& pass);   // stores and restarts
 void saveUse(Use use, const std::string& mister);                  // the same
 // The cover area as it is on the screen now, for board::pushArt(); -1 when another screen is up.

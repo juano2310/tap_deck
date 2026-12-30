@@ -52,6 +52,7 @@ State state;
 static SemaphoreHandle_t stateLock;
 static Preferences prefs;
 static std::atomic<int> uiScreen{ui::BOOT};
+static const int backlights[] = BACKLIGHT_PERCENTS;      // in the order of Brightness
 
 void lock() { xSemaphoreTake(stateLock, portMAX_DELAY); }
 void unlock() { xSemaphoreGive(stateLock); }
@@ -136,6 +137,16 @@ void saveUse(Use use, const std::string& mister) {
   prefs.putString("mister", mister.c_str());
   delay(200);
   ESP.restart();
+}
+
+void setBrightness(Brightness level) {
+  {
+    Guard g;
+    if (state.brightness == level) return;
+    state.brightness = level;
+  }
+  board::backlight(backlights[level]);
+  prefs.putInt("brightness", level);
 }
 
 void saveWifi(const std::string& ssid, const std::string& pass) {
@@ -1043,7 +1054,7 @@ static void nfcTask(void*) {
 // ---------------------------------------------------------------- screen task (loop)
 
 // What lies over the usual screens: the menu, a page of it, or the list of rooms.
-enum class Page : uint8_t { NONE, MENU, USE_FOR, WIFI, ROOMS };
+enum class Page : uint8_t { NONE, MENU, BRIGHTNESS, USE_FOR, WIFI, ROOMS };
 static Page page = Page::NONE;
 static Page under = Page::NONE;       // where Back goes from there
 static uint32_t pageUsed = 0;         // the last touch or turn: left alone, the page closes
@@ -1058,9 +1069,13 @@ static void openPage(Page p) {
 // The rows of the menu or one of its pages. The caller holds the lock.
 static void buildMenu(ui::Model& m, const app::State& s) {
   static const char* const uses[] = {"Music", "Games", "Both"};
+  static const char* const levels[] = {"High", "Medium", "Low", "Night"};
   m.menu.clear();
   m.menuFoot.clear();
-  if (page == Page::USE_FOR) {
+  if (page == Page::BRIGHTNESS) {
+    m.menuTitle = "Brightness";
+    for (int i = 0; i < 4; i++) m.menu.push_back({(ui::Item)(ui::I_BRIGHT_HIGH + i), levels[i], "", (int)s.brightness == i});
+  } else if (page == Page::USE_FOR) {
     m.menuTitle = "Use for";
     for (int i = 0; i < 3; i++) m.menu.push_back({(ui::Item)(ui::I_FOR_MUSIC + i), uses[i], "", (int)s.use == i});
     m.menuFoot = {"A change restarts the Tap Deck."};
@@ -1073,6 +1088,7 @@ static void buildMenu(ui::Model& m, const app::State& s) {
     if (!m.gamesOnly) m.menu.push_back({ui::I_ROOM, "Room", s.roomName.empty() ? "Choose" : s.roomName, false});
     if (m.otherRuns && s.gameFront) m.menu.push_back({ui::I_MUSIC, "Show music", s.track.title, false});
     else if (m.otherRuns) m.menu.push_back({ui::I_GAME, "Show game", s.gameTitle, false});
+    m.menu.push_back({ui::I_BRIGHTNESS, "Brightness", levels[s.brightness], false});
     if (!s.mister.empty()) m.menu.push_back({ui::I_USE, "Use for", uses[s.use], false});     // games need its address
     m.menu.push_back({ui::I_WIFI, "Wi-Fi", s.ssid, false});
     m.menuFoot = {m.address, "Version " FW_VERSION};
@@ -1169,6 +1185,7 @@ void app::drawNow() {
 static void choose(ui::Item item) {
   switch (item) {
     case ui::I_ROOM: openPage(Page::ROOMS); break;
+    case ui::I_BRIGHTNESS: openPage(Page::BRIGHTNESS); break;
     case ui::I_USE: openPage(Page::USE_FOR); break;
     case ui::I_WIFI: openPage(Page::WIFI); break;
     case ui::I_GAME:
@@ -1188,6 +1205,12 @@ static void choose(ui::Item item) {
       page = Page::NONE;
       break;
     }
+    case ui::I_BRIGHT_HIGH:
+    case ui::I_BRIGHT_MEDIUM:
+    case ui::I_BRIGHT_LOW:
+    case ui::I_BRIGHT_NIGHT:                  // the page stays open: whoever finds it too dark takes another
+      app::setBrightness((app::Brightness)(item - ui::I_BRIGHT_HIGH));
+      break;
     case ui::I_NEW_WIFI:
       app::prefs.putBool("askWifi", true);                    // see setup()
       delay(200);
@@ -1282,6 +1305,9 @@ void setup() {
   app::stateLock = xSemaphoreCreateMutex();
   board::begin();
   app::prefs.begin("tapdeck", false);
+  int level = app::prefs.getInt("brightness", app::BRIGHT_HIGH);
+  if (level >= app::BRIGHT_HIGH && level <= app::BRIGHT_NIGHT) state.brightness = (app::Brightness)level;
+  board::backlight(app::backlights[state.brightness]);
   state.roomUuid = app::prefs.getString("room", "").c_str();
   state.roomName = app::prefs.getString("roomName", "").c_str();
   state.ssid = app::prefs.getString("ssid", "").c_str();

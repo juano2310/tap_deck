@@ -34,4 +34,4 @@
 #define PIN_AMP_OFF 1               // speaker amplifier: high = off. Not used here
 #define PIN_WS2812 40              // WS2812 on the back. Kept off
 
-#define BACKLIGHT_PERCENT 80        // steady; the screen never dims
+#define BACKLIGHT_PERCENTS {80, 40, 15, 5}      // High, Medium, Low and Night. Steady: the screen never dims by itself

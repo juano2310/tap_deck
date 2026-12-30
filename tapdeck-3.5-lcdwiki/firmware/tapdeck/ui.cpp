@@ -239,7 +239,7 @@ void drawIdle(const Model& m, bool full) {
   if (full) {
     region(0, STAGE, SURFACE, stage);
     seam(0, false);
-    says("Tap a card.", {m.gamesOnly ? "The game starts on the MiSTer." : "Leave it on the ledge while it plays."}, ROOM_Y);
+    says("Place a card.", {m.gamesOnly ? "The game starts on the MiSTer." : "Leave it on the ledge while it plays."}, ROOM_Y);
   } else {
     if (drawn.a != m.statusText || drawn.n1 != (int)m.status) region(0, 64, SURFACE, stage);
     if (drawn.c != m.address) region(STAGE - 48, STAGE, SURFACE, stage);
