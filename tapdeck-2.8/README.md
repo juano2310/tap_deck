@@ -4,10 +4,10 @@ The version with the 2.8" NiceMCU ESP32 board. Commands and paths here start fro
 The body and card ledge are also used by both 3.5" versions.
 
 Tap an NFC card and the album starts on Sonos. Leave the card on the ledge while it plays or take it away:
-the music plays on. A card that lay there for 3 seconds or more does not start its album over when it is put back
-while the room still has that album: it plays on, or goes on where it was paused. The deck knows this from the
-messages the speaker sends it (to port 3400): in a network that keeps them back, the album starts over.
-After a short tap, the next tap starts the album from the beginning.
+the music plays on. A card does not start its album over while the room still has that album: it plays on, or goes
+on where it was paused, also after other cards were played in other rooms. The deck knows this from the messages the
+speaker sends it (to port 3400): in a network that keeps them back, the album starts over.
+To start an album from the beginning, tap its card twice: after a tap of less than 3 seconds, the next one starts it over.
 After a restart, a card that lies there only starts its album when the room is quiet.
 The screen shows the cover, the track and the artist, with Previous, Pause or Play, and Next
 along the foot.
