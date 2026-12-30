@@ -55,11 +55,29 @@ static const Glyph* glyphFor(const Font& f, uint32_t cp) {
   return g;
 }
 
+// What goes between two glyphs besides their widths, in 1/64 px. 0 in a font without such pairs.
+static int kern64(const Font& f, const Glyph* a, const Glyph* b) {
+  if (!f.kernCount || !a) return 0;
+  const uint32_t want = (uint32_t)a->cp << 16 | b->cp;
+  int lo = 0, hi = (int)f.kernCount - 1;
+  while (lo <= hi) {
+    int mid = (lo + hi) / 2;
+    const Kern& k = f.kerns[mid];
+    uint32_t at = (uint32_t)k.a << 16 | k.b;
+    if (at == want) return k.by * f.px / 8;
+    if (at < want) lo = mid + 1; else hi = mid - 1;
+  }
+  return 0;
+}
+
 int textWidth(const Font& f, const char* s, int tracking) {
   int x64 = 0;
+  const Glyph* last = nullptr;
   while (*s) {
     const Glyph* g = glyphFor(f, nextCp(s));
-    if (g) x64 += g->adv + tracking * 64;
+    if (!g) continue;
+    x64 += kern64(f, last, g) + g->adv + tracking * 64;
+    last = g;
   }
   return (x64 + 63) / 64;
 }
@@ -172,9 +190,12 @@ int Strip::drawText(const Font& f, int x, int baseline, const char* s, Color c, 
     }
     x64 += g->adv + tracking * 64;
   };
+  const Glyph* last = nullptr;
   while (*s) {
     const Glyph* g = glyphFor(f, nextCp(s));
     if (!g) continue;
+    x64 += kern64(f, last, g);
+    last = g;
     if (cut && (x64 - start64) + g->adv > limit64) {
       if (ell) draw(ell);
       else if (const Glyph* d = findGlyph(f, '.')) { draw(d); draw(d); draw(d); }

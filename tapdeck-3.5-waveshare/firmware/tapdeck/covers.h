@@ -2,6 +2,7 @@
 // the flash memory that no program is in, at 4 bits per pixel, a quarter of their size on the screen:
 // each square of 4 x 4 pixels has two colours of its own and two between them (the BC1 scheme graphics
 // cards use). The 2.8" board has room for seven there: the one that plays, three before, three after.
+// A board with megabytes of extra memory (gfx::ROOMY) keeps them in that instead, as they are.
 // Only the network task uses this. Plain C++ but for the flash itself; also built on the host for tests.
 #pragma once
 #include <stdint.h>

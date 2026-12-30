@@ -119,9 +119,196 @@ void drawMargins(Job* j, int x, int y, int size) {
   }
 }
 
+// ---- with memory to spare
+//
+// Each pixel of the cover is the mean of just the part of the picture it covers, edges counted by how
+// much of them it covers. The way above gives a pixel whole columns, of which some get two and some
+// one when a picture is only a little larger than the square, and that bends what is round.
+// The picture goes through here a row of blocks at a time, so it shows as it arrives.
+
+struct Fine {
+  ReadFn read; void* rctx;
+  PushFn push; void* pctx;
+  bool stop;
+  int x, y, size;
+  int sw, sh, ox, oy;    // the part of the decoded picture that is shown
+  int tw, th, tx, ty;    // how large it gets, and where in the square
+  int dw, dh;            // decoded size
+  uint8_t* band;         // the lines of one row of blocks, 3 bytes a pixel
+  int bandTop, bandRows;
+  uint16_t* from;        // per target column: the first source column in it
+  uint16_t* count;       // how many there are
+  uint16_t* weight;      // of each of them, one after the other; those of a column add up to 256
+  uint16_t* line;        // a source line, scaled across: 8 bits and 8 more behind the point
+  uint32_t* sum;         // of the lines in the target row being filled
+  int row;               // that row
+  uint16_t* out;         // rows that are done, to go on the screen together
+  int outTop, outRows;
+};
+const int OUT_ROWS = 16;
+
+size_t fineInput(JDEC* jd, uint8_t* buf, size_t n) {
+  Fine* f = (Fine*)jd->device;
+  size_t got = 0;
+  while (got < n) {
+    size_t r = f->read(f->rctx, buf ? buf + got : nullptr, n - got);
+    if (!r) break;
+    got += r;
+  }
+  return got;
+}
+
+uint16_t to565(uint32_t r, uint32_t g, uint32_t b) {        // from 8 bits, to the nearest
+  return (uint16_t)(((r * 249 + 1014) >> 11) << 11 | ((g * 253 + 505) >> 10) << 5 | ((b * 249 + 1014) >> 11));
+}
+
+void fineSend(Fine* f) {
+  if (f->outRows && !f->stop && !f->push(f->pctx, f->x, f->y + f->outTop, f->size, f->outRows, f->out)) f->stop = true;
+  f->outTop += f->outRows;
+  f->outRows = 0;
+}
+
+// The next row of the square. Every pixel of it is on the ground until told otherwise.
+uint16_t* fineRow(Fine* f) {
+  if (f->outRows == OUT_ROWS) fineSend(f);
+  uint16_t* r = f->out + f->outRows++ * f->size;
+  if (f->tw < f->size)
+    for (int i = 0; i < f->size; i++) r[i] = gfx::BG;
+  return r;
+}
+
+void fineEmit(Fine* f) {                  // f->sum is the whole row, its weights adding up to sh
+  uint16_t* r = fineRow(f) + f->tx;
+  const uint32_t* s = f->sum;
+  const uint32_t inv = (uint32_t)(0x1000000 / f->sh);      // 1 / sh, 24 bits behind the point
+  for (int i = 0; i < f->tw; i++, s += 3) {
+    uint32_t c[3];
+    for (int k = 0; k < 3; k++) {
+      uint32_t v = (uint32_t)(((uint64_t)s[k] * inv + 0x80000000u) >> 32);
+      c[k] = v > 255 ? 255 : v;
+    }
+    r[i] = to565(c[0], c[1], c[2]);
+  }
+  memset(f->sum, 0, f->tw * 3 * sizeof(uint32_t));
+  f->row++;
+}
+
+void fineLine(Fine* f, int sy, const uint8_t* px) {
+  sy -= f->oy;
+  if (sy < 0 || sy >= f->sh) return;
+  px += f->ox * 3;
+  if (f->sw == f->tw && f->sh == f->th) { // as large as it gets already
+    uint16_t* r = fineRow(f) + f->tx;
+    for (int i = 0; i < f->tw; i++, px += 3) r[i] = to565(px[0], px[1], px[2]);
+    f->row++;
+    return;
+  }
+  uint16_t* l = f->line;
+  const uint16_t* w = f->weight;
+  for (int i = 0; i < f->tw; i++, l += 3) {
+    const uint8_t* p = px + f->from[i] * 3;
+    uint32_t r = 0, g = 0, b = 0;
+    for (int n = f->count[i]; n > 0; n--, p += 3, w++) { r += *w * p[0]; g += *w * p[1]; b += *w * p[2]; }
+    l[0] = (uint16_t)r; l[1] = (uint16_t)g; l[2] = (uint16_t)b;
+  }
+  // This line goes from sy * th to (sy + 1) * th, a target row from row * sh to (row + 1) * sh.
+  int at = sy * f->th;
+  const int end = at + f->th;
+  while (at < end && f->row < f->th) {
+    int rowEnd = (f->row + 1) * f->sh, to = end < rowEnd ? end : rowEnd;
+    uint32_t part = to - at;
+    for (int i = 0; i < f->tw * 3; i++) f->sum[i] += part * f->line[i];
+    at = to;
+    if (at == rowEnd) fineEmit(f);
+  }
+}
+
+void fineBand(Fine* f) {
+  for (int i = 0; i < f->bandRows && !f->stop; i++) fineLine(f, f->bandTop + i, f->band + i * f->dw * 3);
+  f->bandRows = 0;
+  fineSend(f);
+}
+
+int fineOutput(JDEC* jd, void* bitmap, JRECT* rc) {
+  Fine* f = (Fine*)jd->device;
+  if (f->bandRows && rc->top != f->bandTop) fineBand(f);
+  f->bandTop = rc->top;
+  const uint8_t* p = (const uint8_t*)bitmap;
+  const int w = rc->right - rc->left + 1, take = rc->left >= f->dw ? 0 : rc->left + w > f->dw ? f->dw - rc->left : w;
+  int rows = 0;
+  for (int y = rc->top; y <= rc->bottom && y < f->dh; y++, p += w * 3) memcpy(f->band + (rows++ * f->dw + rc->left) * 3, p, take * 3);
+  if (rows > f->bandRows) f->bandRows = rows;
+  return f->stop ? 0 : 1;
+}
+
+// -2 when there is not enough memory after all.
+int drawFine(JDEC& jd, Fine& f, int size, bool whole) {
+  int scale = 0;
+  for (int s = 3; s >= 0; s--) {
+    bool wide = (int)(jd.width >> s) >= size, high = (int)(jd.height >> s) >= size;
+    if (whole ? wide || high : wide && high) { scale = s; break; }
+  }
+  f.dw = jd.width >> scale;
+  f.dh = jd.height >> scale;
+  f.size = f.tw = f.th = size;
+  f.sw = f.sh = f.dw < f.dh ? f.dw : f.dh;
+  if (whole) {
+    int longer = f.dw < f.dh ? f.dh : f.dw;
+    f.sw = f.dw;
+    f.sh = f.dh;
+    f.tw = (f.sw * size + longer - 1) / longer;
+    f.th = (f.sh * size + longer - 1) / longer;
+  }
+  f.ox = (f.dw - f.sw) / 2; f.oy = (f.dh - f.sh) / 2;
+  f.tx = (size - f.tw) / 2; f.ty = (size - f.th) / 2;
+  const int lines = ((jd.msy * 8) >> scale) + 1;
+  f.band = (uint8_t*)malloc(lines * f.dw * 3);
+  f.from = (uint16_t*)malloc(size * sizeof(uint16_t));
+  f.count = (uint16_t*)malloc(size * sizeof(uint16_t));
+  f.weight = (uint16_t*)malloc((f.sw + 2 * size) * sizeof(uint16_t));
+  f.line = (uint16_t*)malloc(size * 3 * sizeof(uint16_t));
+  f.sum = (uint32_t*)calloc(size * 3, sizeof(uint32_t));
+  f.out = (uint16_t*)malloc(OUT_ROWS * size * sizeof(uint16_t));
+  int rcode = -2;
+  if (f.band && f.from && f.count && f.weight && f.line && f.sum && f.out) {
+    uint16_t* w = f.weight;
+    for (int t = 0; t < f.tw; t++) {
+      int a = t * f.sw, b = a + f.sw, first = a / f.tw, last = (b - 1) / f.tw, given = 0;
+      f.from[t] = (uint16_t)first;
+      f.count[t] = (uint16_t)(last - first + 1);
+      for (int s = first; s <= last; s++) {               // rounded so that they always add up to 256
+        int to = (s + 1) * f.tw < b ? (s + 1) * f.tw : b, upTo = ((to - a) * 256 + f.sw / 2) / f.sw;
+        *w++ = (uint16_t)(upTo - given);
+        given = upTo;
+      }
+    }
+    for (int i = 0; i < f.ty; i++) { uint16_t* r = fineRow(&f); for (int k = 0; k < size; k++) r[k] = gfx::BG; }
+    rcode = jd_decomp(&jd, fineOutput, (uint8_t)scale);
+    if (rcode == JDR_OK) {
+      fineBand(&f);
+      while (!f.stop && f.outTop + f.outRows < size) { uint16_t* r = fineRow(&f); for (int k = 0; k < size; k++) r[k] = gfx::BG; }
+      fineSend(&f);
+      if (f.stop) rcode = JDR_INTR;
+    }
+  }
+  free(f.band); free(f.from); free(f.count); free(f.weight); free(f.line); free(f.sum); free(f.out);
+  return rcode;
+}
+
 }  // namespace
 
 int drawJpeg(ReadFn read, void* ctx, PushFn push, void* pushCtx, int x, int y, int size, bool whole) {
+  if (gfx::ROOMY) {
+    Fine f = {};
+    f.read = read; f.rctx = ctx; f.push = push; f.pctx = pushCtx; f.x = x; f.y = y;
+    void* work = malloc(TJPGD_WORKSPACE_SIZE);
+    if (!work) return -1;
+    JDEC jd;
+    int rcode = jd_prepare(&jd, fineInput, work, TJPGD_WORKSPACE_SIZE, &f);
+    if (rcode == JDR_OK) rcode = drawFine(jd, f, size, whole);
+    free(work);
+    return rcode == -2 ? -1 : rcode;
+  }
   Job j;
   memset(&j, 0, sizeof(j));
   j.read = read; j.rctx = ctx; j.push = push; j.pctx = pushCtx;

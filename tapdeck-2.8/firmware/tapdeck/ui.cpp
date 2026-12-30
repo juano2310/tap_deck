@@ -16,12 +16,14 @@ const int KEYS_Y = 272;      // soft keys along the foot
 const int KEYS_H = 48;
 const int ROW_H = 56;
 const int ROWS_PER_PAGE = 4;
+const int EDGE = 4;          // the white edge of the row the knob is on
 const int LABEL_H = 28;      // section label with its rule
 const int BODY_H = 23;       // one line of body text
 const int HEAD_H = 44;       // one line of a headline
 const int IDLE_ROW_Y = 208;  // the room row on the Idle screen
 
-std::atomic<int> g_artEpoch{0};
+std::atomic<int> g_artEpoch{0};     // -1 while the cover area is being wiped
+int artEpochs = 0;                   // the last one given out
 
 struct Drawn {
   bool valid = false;
@@ -34,6 +36,8 @@ Drawn drawn;
 int pressed = -1;      // soft key or row under the finger
 int downTarget = -1;
 int roomPage = 0;
+int cursor = -1;       // where the knob is in a list, see entries(); -1 while it is not used
+bool byKnob = false;   // the knob was used last, not the screen
 
 // ---- pieces ----------------------------------------------------------------
 
@@ -168,7 +172,8 @@ void drawBoot(const Model& m, bool full) {
 
 void drawSetup(const Model& m, bool full) {
   if (!full && drawn.a == m.apName && drawn.b == m.apPage) return;
-  topBar(ST_MUTED, "Setup");
+  if (m.setupLeaves) topBar(ST_OFF, "Cancel", true);
+  else topBar(ST_MUTED, "Setup");
   clear(BAR_H + 1, 54);
   int y = headline(54, "Join Wi-Fi.");
   clear(y, y + 4);
@@ -219,8 +224,9 @@ void drawPlaying(const Model& m, bool full) {
   if (game && drawn.a != m.title) full = true;       // another game: the old one's cover goes at once
   if (drawn.icon != m.icon || drawn.d != m.source) full = true;     // the same when a line-in begins or ends
   if (full) {
-    // the cover area is wiped here; the network task or the game task repaints it
-    g_artEpoch++;
+    // The cover area is wiped here; the network task or the game task repaints it. They run beside
+    // this one: told of it any earlier, they would draw the first rows of a cover and lose them again.
+    g_artEpoch = -1;
     clear(0, 208);
     const char icon[] = {(char)0xEE, (char)0x84, (char)(0x7F + m.icon), 0};      // U+E100 is the first, see tools/mkfonts.py
     const std::string& legend = game ? m.artist : m.icon ? m.source : m.album;
@@ -230,6 +236,7 @@ void drawPlaying(const Model& m, bool full) {
       if (y == ART_SIZE - 48) s.text(fontBody, ART_X + M, ART_Y + ART_SIZE - 14, legend.c_str(), MUTED, ART_SIZE - 2 * M);
       s.push();
     }
+    g_artEpoch = ++artEpochs;
   }
   // While the knob is turned the line and the text under the cover tell the volume.
   const int vol = m.volumeShown ? 1000 + m.volume : -1;
@@ -279,20 +286,42 @@ void drawPlaying(const Model& m, bool full) {
   drawn.a = m.title; drawn.b = m.artist; drawn.c = m.album; drawn.d = m.source; drawn.icon = m.icon; drawn.n1 = bar; drawn.n2 = keys;
 }
 
+// The knob goes through the rows of a list and the Back key under them, which goes back.
+const int FIRST_ROW = 0;
+int rowCount(const Model& m) { return (int)(m.screen == ROOMS ? m.rooms.size() : m.menu.size()); }
+int entries(const Model& m) { return rowCount(m) + 1; }
+int backEntry(const Model& m) { return rowCount(m); }
+
+// Where it starts: on what is chosen now, or on the first row.
+int firstEntry(const Model& m) {
+  int row = m.screen == ROOMS && m.roomSelected > 0 ? m.roomSelected : 0;
+  if (m.screen == MENU)
+    for (size_t i = 0; i < m.menu.size(); i++)
+      if (m.menu[i].on) row = (int)i;
+  return row < rowCount(m) ? row + FIRST_ROW : backEntry(m);
+}
+
+// True when a row looks different from the last time only because of the finger or the knob.
+bool relit(int target, int entry) {
+  return (drawn.pressed == target) != (pressed == target) || (drawn.n3 == entry) != (cursor == entry);
+}
+
 void drawRooms(const Model& m, bool full) {
   int pages = ((int)m.rooms.size() + ROWS_PER_PAGE - 1) / ROWS_PER_PAGE;
   if (pages < 1) pages = 1;
   if (roomPage >= pages) roomPage = pages - 1;
   std::string sig;
   for (const std::string& r : m.rooms) { sig += r; sig += '\n'; }
-  bool listChanged = full || drawn.a != sig || drawn.n1 != m.roomSelected || drawn.n2 != roomPage || drawn.pressed != pressed;
+  const bool changed = full || drawn.a != sig || drawn.n1 != m.roomSelected || drawn.n2 != roomPage;
   if (full) topBar(ST_OFF, "Rooms", true);
-  if (listChanged) {
+  if (changed || drawn.pressed != pressed || drawn.n3 != cursor) {
     for (int i = 0; i < ROWS_PER_PAGE; i++) {
       int idx = roomPage * ROWS_PER_PAGE + i;
       int y = BAR_H + 1 + i * ROW_H;
-      bool has = idx < (int)m.rooms.size();
-      Strip s(0, y, W, ROW_H, (has && pressed == 10 + i) ? SURFACE : BG);
+      bool has = idx < (int)m.rooms.size(), here = has && cursor == idx + FIRST_ROW;
+      if (!changed && !relit(10 + i, idx + FIRST_ROW)) continue;
+      Strip s(0, y, W, ROW_H, here || (has && pressed == 10 + i) ? SURFACE : BG);
+      if (here) s.fill(0, y, EDGE, ROW_H, TEXT);
       if (has) {
         s.text(fontLabel, M, y + 33, two(idx + 1).c_str(), MUTED);
         s.text(fontRow, M + 28, y + 36, m.rooms[idx].c_str(), TEXT, W - 2 * M - 28 - 32);
@@ -304,10 +333,51 @@ void drawRooms(const Model& m, bool full) {
       }
       s.push();
     }
-    clear(BAR_H + 1 + ROWS_PER_PAGE * ROW_H, KEYS_Y - 1);
-    softKeys(roomPage > 0 ? "\u2039" : "", "Back", roomPage < pages - 1 ? "\u203A" : "", pressed);
+    if (changed) clear(BAR_H + 1 + ROWS_PER_PAGE * ROW_H, KEYS_Y - 1);
+    softKeys(roomPage > 0 ? "\u2039" : "", "Back", roomPage < pages - 1 ? "\u203A" : "", cursor == backEntry(m) ? 1 : pressed);
   }
-  drawn.a = sig; drawn.n1 = m.roomSelected; drawn.n2 = roomPage;
+  drawn.a = sig; drawn.n1 = m.roomSelected; drawn.n2 = roomPage; drawn.n3 = cursor;
+}
+
+// The menu and its pages, four rows at most. What is in them is put together in main.cpp.
+void drawMenu(const Model& m, bool full) {
+  std::string sig;
+  for (const Row& r : m.menu) sig += r.text + "\t" + r.value + (r.on ? "*\n" : "\n");
+  for (const std::string& l : m.menuFoot) sig += l + "\n";
+  const bool changed = full || drawn.b != sig;
+  if (full) topBar(ST_OFF, m.menuTitle.c_str(), true);
+  int y = BAR_H + 1;
+  for (int i = 0; i < (int)m.menu.size(); i++, y += ROW_H) {
+    const Row& r = m.menu[i];
+    const bool here = cursor == i + FIRST_ROW;
+    if (!changed && !relit(10 + i, i + FIRST_ROW)) continue;
+    Strip s(0, y, W, ROW_H, here || pressed == 10 + i ? SURFACE : BG);
+    if (here) s.fill(0, y, EDGE, ROW_H, TEXT);
+    if (r.value.empty()) {
+      s.text(fontRow, M, y + 36, r.text.c_str(), TEXT, W - 2 * M - 32);
+    } else {                          // what it is over how it is set: side by side there is no room
+      s.text(fontLabel, M, y + 20, upper(r.text.c_str()).c_str(), MUTED, 0, 1);
+      s.text(fontRow, M, y + 46, r.value.c_str(), TEXT, W - 2 * M - 32);
+    }
+    if (r.on) s.dot(W - M - 7, y + 28, 12, OK);
+    else s.text(fontArrow, W - M - textWidth(fontArrow, "\u2192"), y + 39, "\u2192", MUTED);
+    if (i < ROWS_PER_PAGE - 1) s.rule(y + ROW_H - 1);
+    s.push();
+  }
+  if (changed) {
+    std::vector<std::string> foot;
+    for (const std::string& l : m.menuFoot)
+      for (const std::string& t : wrap(fontBody, l, W - 2 * M)) foot.push_back(t);
+    const int top = KEYS_Y - 6 - BODY_H * (int)foot.size();
+    if (top >= y) {                   // with four rows there is no room for it
+      clear(y, top);
+      y = top;
+      for (const std::string& t : foot) y = body(y, t);
+    }
+    clear(y, KEYS_Y - 1);
+  }
+  if (full || drawn.pressed != pressed || drawn.n3 != cursor) softKeys("", "Back", "", cursor == backEntry(m) ? 1 : pressed);
+  drawn.a = m.menuTitle; drawn.b = sig; drawn.n3 = cursor;
 }
 
 void drawWrite(const Model& m, bool full, uint32_t now) {
@@ -385,10 +455,18 @@ void drawUpdate(const Model& m, bool full) {
 // 10.. list rows, -1 none.
 int targetAt(const Model& m, int x, int y) {
   switch (m.screen) {
+    case SETUP:
+      return (m.setupLeaves && y <= BAR_H && x > W / 2) ? 1 : -1;
+    case MENU: {
+      if (y >= KEYS_Y - 4) return x / 80 == 1 ? 1 : -1;
+      if (y <= BAR_H) return x > W / 2 ? 1 : -1;
+      int row = (y - BAR_H - 1) / ROW_H;
+      return row < (int)m.menu.size() ? 10 + row : -1;
+    }
     case IDLE:
       return (!m.gamesOnly && y >= IDLE_ROW_Y && y < IDLE_ROW_Y + ROW_H) ? 0 : -1;
     case PLAYING: {
-      int t = (y >= KEYS_Y - 4) ? x / 80 : m.otherRuns ? 3 : -1;
+      int t = (y >= KEYS_Y - 4) ? x / 80 : 3;
       return (m.skips || t == 1 || t == 3) ? t : -1;
     }
     case GAME: {
@@ -407,6 +485,13 @@ int targetAt(const Model& m, int x, int y) {
   }
 }
 
+// What the row of a list does, counted from the top of the whole list.
+Event pick(const Model& m, int row) {
+  if (row < 0 || row >= rowCount(m)) return Event();
+  if (m.screen == ROOMS) return Event{A_PICK_ROOM, row};
+  return Event{A_PICK_ITEM, m.menu[row].item};
+}
+
 }  // namespace
 
 int artEpoch() { return g_artEpoch.load(); }
@@ -414,9 +499,11 @@ int artEpoch() { return g_artEpoch.load(); }
 void invalidate() { drawn.valid = false; }
 
 void render(const Model& m, uint32_t now) {
-  bool full = !drawn.valid || drawn.screen != m.screen;
+  const bool other = drawn.screen != m.screen || (m.screen == MENU && drawn.a != m.menuTitle);
+  const bool full = other || !drawn.valid;
+  if (other) cursor = byKnob && isList(m) ? firstEntry(m) : -1;
   if (full) {
-    if (drawn.valid && (drawn.screen == PLAYING || drawn.screen == GAME)) g_artEpoch++;   // leaving the cover behind
+    if (drawn.valid && (drawn.screen == PLAYING || drawn.screen == GAME)) g_artEpoch = ++artEpochs;   // leaving the cover behind
     if (m.screen != ROOMS) roomPage = 0;
     else if (drawn.screen != ROOMS && m.roomSelected >= 0) roomPage = m.roomSelected / ROWS_PER_PAGE;
     drawn = Drawn();
@@ -428,6 +515,7 @@ void render(const Model& m, uint32_t now) {
     case PLAYING:
     case GAME: drawPlaying(m, full); break;
     case ROOMS: drawRooms(m, full); break;
+    case MENU: drawMenu(m, full); break;
     case WRITE: drawWrite(m, full, now); break;
     case MESSAGE: drawMessage(m, full); break;
     case PAIR: drawPair(m, full); break;
@@ -441,6 +529,8 @@ void render(const Model& m, uint32_t now) {
 Event touch(const Model& m, bool down, int x, int y) {
   Event e;
   if (down) {
+    byKnob = false;
+    cursor = -1;
     int t = targetAt(m, x, y);
     if (downTarget == -1 && pressed == -1) downTarget = t >= 0 ? t : -2;   // first contact decides the target
     pressed = (t == downTarget) ? t : -1;
@@ -451,15 +541,16 @@ Event touch(const Model& m, bool down, int x, int y) {
   downTarget = -1;
   if (t < 0) return e;
   switch (m.screen) {
+    case SETUP: e.action = A_BACK; break;
     case IDLE: e.action = A_OPEN_ROOMS; break;
-    case PLAYING: e.action = (t == 0) ? A_PREV : (t == 1) ? A_TOGGLE : (t == 2) ? A_NEXT : A_SHOW_GAME; break;
+    case MENU: e = t == 1 ? Event{A_BACK, 0} : pick(m, t - 10); break;
+    case PLAYING: e.action = (t == 0) ? A_PREV : (t == 1) ? A_TOGGLE : (t == 2) ? A_NEXT : m.otherRuns ? A_SHOW_GAME : A_OPEN_MENU; break;
     case GAME: e.action = (t == 1) ? A_STOP_GAME : A_SHOW_MUSIC; break;
     case WRITE: e.action = A_CANCEL; break;
     case ROOMS: {
       int pages = ((int)m.rooms.size() + ROWS_PER_PAGE - 1) / ROWS_PER_PAGE;
       if (t >= 10) {
-        int idx = roomPage * ROWS_PER_PAGE + (t - 10);
-        if (idx < (int)m.rooms.size()) { e.action = A_PICK_ROOM; e.index = idx; }
+        e = pick(m, roomPage * ROWS_PER_PAGE + (t - 10));
       } else if (t == 1) e.action = A_BACK;
       else if (t == 0 && roomPage > 0) roomPage--;
       else if (t == 2 && roomPage < pages - 1) roomPage++;
@@ -467,6 +558,30 @@ Event touch(const Model& m, bool down, int x, int y) {
     }
     default: break;
   }
+  return e;
+}
+
+bool isList(const Model& m) { return m.screen == MENU || m.screen == ROOMS; }
+
+Event knob(const Model& m, int steps, bool press) {
+  Event e;
+  if (!steps && !press) return e;
+  if (!isList(m)) {
+    if (!press) return e;
+    byKnob = true;
+    if (m.screen == IDLE || m.screen == PLAYING || m.screen == GAME || m.screen == MESSAGE) e.action = A_OPEN_MENU;
+    else if (m.screen == SETUP && m.setupLeaves) e.action = A_BACK;
+    return e;
+  }
+  byKnob = true;
+  if (cursor < 0) { cursor = firstEntry(m); return e; }      // after a touch it first shows where it is
+  cursor += steps;
+  if (cursor >= entries(m)) cursor = entries(m) - 1;
+  if (cursor < 0) cursor = 0;
+  const int row = cursor - FIRST_ROW;
+  const bool back = cursor == backEntry(m);
+  if (m.screen == ROOMS && !back) roomPage = row / ROWS_PER_PAGE;
+  if (press) e = back ? Event{A_BACK, 0} : pick(m, row);
   return e;
 }
 

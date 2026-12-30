@@ -15,6 +15,8 @@ volatile uint32_t* spare::take(size_t words) {
     heap_caps_free(p);
     p = nullptr;
   }
+#elif defined(ESP_PLATFORM)
+  p = heap_caps_malloc(words * 4, MALLOC_CAP_SPIRAM);                       // plain malloc() would take the memory Wi-Fi and Bluetooth need
 #endif
   if (!p) p = malloc(words * 4);
   volatile uint32_t* w = (volatile uint32_t*)p;                            // volatile: only whole words, see above

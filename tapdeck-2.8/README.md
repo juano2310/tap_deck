@@ -3,7 +3,12 @@
 The version with the 2.8" NiceMCU ESP32 board. Commands and paths here start from this folder.
 The body and card ledge are also used by both 3.5" versions.
 
-Tap an NFC card and the album starts on Sonos. Leave the card on the ledge while it plays.
+Tap an NFC card and the album starts on Sonos. Leave the card on the ledge while it plays or take it away:
+the music plays on. A card that lay there for 3 seconds or more does not start its album over when it is put back
+while the room still has that album: it plays on, or goes on where it was paused. The deck knows this from the
+messages the speaker sends it (to port 3400): in a network that keeps them back, the album starts over.
+After a short tap, the next tap starts the album from the beginning.
+After a restart, a card that lies there only starts its album when the room is quiet.
 The screen shows the cover, the track and the artist, with Previous, Pause or Play, and Next
 along the foot.
 
@@ -73,7 +78,7 @@ reader on the right.
 
 ![The case with the knob](docs/img/volume_knob.png)
 
-A knob on the right side: turn it for the volume, press it for play or pause. It fits all three versions
+A knob on the right side: turn it for the volume, press it for the [menu](#menu). It fits all three versions
 and replaces only the body, so the face plate and the card ledge stay as they are. A group of rooms is turned up
 and down together. The firmware finds the knob by itself.
 
@@ -91,6 +96,21 @@ use a socket on the board's rear edge. The encoder's nut and washer are not used
 
 `case/volume_knob.py` makes these parts. For another shaft length or a tighter fit, change the numbers at its
 top. Nothing of this has been printed or tried with a real encoder yet.
+
+### Menu
+
+Pressing the knob opens the menu, whatever plays. Turn to go from row to row, press to take one. Without a knob, tap
+the cover of the song that plays, then the rows. While a game runs as well, that tap shows the game instead.
+
+| Row | What it does |
+|---|---|
+| Room | Shows the list of rooms: the music cards play there from then on |
+| Show game, Show music | Brings the other one to the front. Only there while a game and music run at once |
+| Use for | Music, games or both. Only there once the [MiSTer's address](../README.md#games-on-a-mister) is saved. A change restarts the Tap Deck |
+| Wi-Fi | New network: restarts and opens `TapDeck-Setup`, to join with a phone. The old network is kept until a new one is given; to go back to it, press the knob or tap the upper right corner |
+
+Under the rows are the device's address and its version, when there is room for them. Left alone for 30 seconds, the
+menu closes by itself. Play and pause are on the screen.
 
 ## Printing
 
@@ -190,8 +210,10 @@ the faint antenna lines as well as the white text.
 
 Two practical points. A smooth build plate gives the sharpest small lettering; the 3MF project
 is set to the textured plate, so change it there if you have a smooth one. And the plate does
-not lie flat on its back: the two screw blocks stand 17 mm proud, so it needs something under
-it to sit level on the UV printer's bed. Print the plate before the ledge goes on.
+not lie flat on its back: the two screw blocks stand 17 mm proud, so it needs a
+small prop, `case/out/3mf/tapdeck-uv-rig.3mf`. The plate stands on its two screw blocks, and the prop goes under
+the top edge, right of the middle, until its lip meets the teeth. One prop fits all three versions. The face lies
+20 mm above the bed. Print the plate before the ledge goes on.
 
 Everything is driven by the numbers at the top of `case/case.py`. Run `python case.py` to
 rebuild the files; it also runs the fit checks and stops if two parts collide.
@@ -358,7 +380,8 @@ rules, and a 192 px cover to make room for the song title. Sizes are in
 | What you see | Change |
 |---|---|
 | Blue dots look orange, covers have wrong colours | `LCD_BGR` to 1 in `config.h` |
-| "No reader" on the idle screen | Check the PN532 switches and wiring; add the two 4.7 k pull-ups |
+| "No reader" on the idle screen | Right after an update or a restart: take the power off for a few seconds, the reader can hang when it is interrupted. Otherwise check the PN532 switches and wiring; add the two 4.7 k pull-ups |
+| "Card not read.", or a card is only noticed when it is moved about | The reader hears it badly where it lies. The serial log says how often a resting card is seen (`card seen in 118 of 120 looks`). If that is few, try other values for `NEAR` in `nfc.cpp` |
 | "The speaker refused it." | Add the service in the Sonos app; check the album is available in your country |
 | "No MiSTer" on the idle screen, or "MiSTer not reachable." | Is it on, with Zaparoo Core running? Check the address under Use for on http://tapdeck.local |
 | "Game not found." | Build the media database again in Zaparoo; compare the card's text with the one Zaparoo shows for the game |
@@ -377,7 +400,7 @@ plug head, its socket or a 5, 10 or 15 cm ribbon; the plate can be slid and hing
 frame without touching it on the way; every layer of every part is held by the one below or
 bridges 12 mm at most, in the STL and in Bambu Studio's toolpaths; and the print meshes are
 closed. The firmware compiles for the ESP32
-(86 % of the program space, 78 KB of static RAM). The text it sends to the
+(88 % of the program space, 78 KB of static RAM). The text it sends to the
 speaker for a share link matches the SoCo library byte for byte for Spotify, Apple Music, Tidal
 and Deezer. The cover decoder, the card data format, the room list reader and every screen
 were run on a PC (`sh firmware/host/run_tests.sh`).

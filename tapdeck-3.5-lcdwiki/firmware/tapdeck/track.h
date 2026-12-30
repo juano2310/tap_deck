@@ -39,6 +39,7 @@ struct Event {
   int transport = -1;       // -1: not in this event
   bool hasTrack = false;
   Track track;              // without the position, which events leave out
+  std::string from;         // the address of the album or playlist it was queued with, or its own
   bool hasNext = false;
   Track next;               // the one after it; the speaker often leaves out its album
 };
@@ -55,7 +56,7 @@ class EventParser {
   void onTag();
   static constexpr size_t MAX_TAG = 6000;
   Event event_;
-  std::string entity_, tag_, uri_, nextUri_, meta_, nextMeta_;
+  std::string entity_, tag_, uri_, nextUri_, meta_, nextMeta_, with_;
   bool inEntity_ = false, inTag_ = false, skip_ = false, named_ = false;
 };
 

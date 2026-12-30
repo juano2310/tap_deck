@@ -9,6 +9,7 @@ namespace nfc {
 
 bool begin();                                   // true when a PN532 answered
 bool present(uint8_t* uid, uint8_t& uidLen);    // true while a card is in the field (and selects it)
+std::string effort();                           // what it took to read the last card, for the log
 
 enum Result { OK = 0, EMPTY, NOT_SUPPORTED, TOO_SMALL, FAILED };
 // Call both right after present() returned true.

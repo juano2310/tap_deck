@@ -20,6 +20,8 @@ const char* serviceName(Service s);
 // Sonos account numbers to try for a service, most likely first. Returns how many.
 int serviceNumbers(Service s, int out[2]);
 std::string enqueueUri(const Item& it);
+// Whether that is what an address on the speaker stands for. The Sonos app writes other things around it.
+bool isAt(const Item& it, const std::string& uri);
 std::string metadata(const Item& it, int serviceNumber);
 
 }  // namespace sharelink

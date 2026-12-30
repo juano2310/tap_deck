@@ -8,6 +8,7 @@
 namespace gfx {
 
 constexpr int W = 240, H = 320;
+constexpr bool ROOMY = false;       // no extra memory: covers are kept in the flash, at a quarter of their size
 typedef uint16_t Color;  // RGB565
 
 constexpr Color rgb(uint8_t r, uint8_t g, uint8_t b) {
@@ -33,12 +34,20 @@ struct Glyph {
   int8_t xo, yo;  // left bearing, top above the baseline
 };
 
+// How much closer two letters stand than their widths say, "To" for example.
+struct Kern {
+  uint16_t a, b;  // code points
+  int8_t by;      // 1/512 of the font's size
+};
+
 struct Font {
   const Glyph* glyphs;
   const uint8_t* bmp;
   uint16_t count;
   uint8_t px;
   int8_t ascent, descent;
+  const Kern* kerns = nullptr;      // sorted by a, then b. The fonts of this version have none
+  uint16_t kernCount = 0;
 };
 
 extern const Font fontDisplay;   // Inter Medium 38: the one headline of a screen

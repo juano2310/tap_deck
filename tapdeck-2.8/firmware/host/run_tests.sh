@@ -11,6 +11,13 @@ check "Spotify album link" "$(./host share 'https://open.spotify.com/album/6wiUB
 check "Apple Music album link" "$(./host share 'https://music.apple.com/dk/album/amused-to-death/975952384' | head -1)" "x-rincon-cpcontainer:1004206calbum%3a975952384"
 check "Apple Music link without a name" "$(./host share 'https://music.apple.com/us/album/1440857781' | head -1)" "x-rincon-cpcontainer:1004206calbum%3a1440857781"
 check "not a music link" "$(./host share 'https://example.com/album/1')" "NONE"
+# A card that is put back does not start its album over when the room still has it.
+ALBUM="https://music.apple.com/us/album/1440783617"
+from() { for u in "$@"; do ./host from "$ALBUM" "$u"; done | tr '\n' ' '; }
+check "music of the card" "$(from x-rincon-cpcontainer:1004206calbum%3a1440783617 'x-rincon-cpcontainer:1004206calbum%3A1440783617?sid=204&flags=8300&sn=9')" "yes yes "
+check "other music" "$(from x-rincon-cpcontainer:1004206calbum%3a1377813284 x-rincon-cpcontainer:1004206calbum%3a14407836170 x-rincon-stream:RINCON_000E58AAAAAA01400 '')" "no no no no "
+check "Spotify album, Spotify playlist" "$(./host from 'https://open.spotify.com/album/6wiUBliPe76YAVpNEdidpY' 'x-rincon-cpcontainer:1004206cspotify%3aalbum%3a6wiUBliPe76YAVpNEdidpY?sid=12'; ./host from 'https://open.spotify.com/album/6wiUBliPe76YAVpNEdidpY' 'x-rincon-cpcontainer:1006206cspotify%3aplaylist%3a37i9dQZF1DXcBWIGoYBM5M' | tr '\n' ' ')" "yes
+no "
 check "card data round trip" "$(./host ndef 'https://open.spotify.com/album/6wiUBliPe76YAVpNEdidpY' | tail -1)" "https://open.spotify.com/album/6wiUBliPe76YAVpNEdidpY"
 
 # Game cards. The record is the one Zaparoo writes itself: text, in English, UTF-8.
@@ -47,10 +54,21 @@ check "no game runs" "$(./host zap '{"result":null,"jsonrpc":"2.0","id":"active"
 check "a game that is not there" "$(./host zap '{"error":{"code":1,"message":"media not found","data":{"category":"media_not_found"}},"jsonrpc":"2.0","id":"run"}')" "whole run|failed|media_not_found||||||||"
 check "a picture" "$(./host zap '{"result":{"extension":"jpg","contentType":"image/jpeg","data":"SGVsbG8gVGFwIERlY2s=","typeTag":"boxart"},"jsonrpc":"2.0","id":"cover"}')" "whole cover|||||||||image/jpeg|Hello Tap Deck"
 check "a message cut off" "$(./host zap '{"result":{"mediaName":"Ca')" "cut |||Ca|||||||"
+check "no cover before its place is wiped" "$(./host wipe)" "0 new 0 new "
 check "tall cover, whole" "$(./host whole ../../../assets/demo/cover.jpg 2 1)" "rc=0 wrong=0, in hundredths: from 25 0, size 50 100"
 check "wide cover, whole" "$(./host whole ../../../assets/demo/cover.jpg 1 2)" "rc=0 wrong=0, in hundredths: from 0 25, size 100 50"
 check "small tall cover, whole" "$(./host whole ../../../assets/demo/cover.jpg 8 4)" "rc=0 wrong=0, in hundredths: from 25 0, size 50 100"
-check "taps on the game and the music" "$(./host taps | sed 's/ $//' | tr '\n' '/')" "- stop - - | music stop - music/prev toggle next - | prev toggle next game/- toggle -/"
+check "taps on the game and the music" "$(./host taps | sed 's/ $//' | tr '\n' '/')" "- stop - - | music stop - music/prev toggle next menu | prev toggle next game/- toggle - menu/"
+
+# The knob: pressed it opens the menu, turned it goes from row to row, pressed again it takes one.
+check "knob: turning opens nothing, a press the menu" "$(./host knob 7 3 -2 p)" "menu/"
+check "knob: another room, two on from the one chosen" "$(./host knob 7 p p 2 p)" "menu/room/pick 4/"
+check "knob: the last room" "$(./host knob 7 p p 99 -1 p)" "menu/room/pick 6/"
+check "knob: rooms on the next page" "$(./host knob 10 p p 6 p)" "menu/room/pick 8/"
+check "knob: back from the rooms, back from the menu" "$(./host knob 7 p p 9 p 9 p)" "menu/room/back/back/"
+check "knob: a page of the menu starts on what is chosen" "$(./host knob 7 p 1 p p)" "menu/use/for both/"
+check "knob: after a touch it first shows where it is" "$(./host knob 7 p touch 2 p)" "menu/room/"
+check "knob: no speakers" "$(./host knob 0 p p p)" "menu/room/back/"
 
 # Sources other than the queue. An event names a line-in " ", an answer does not describe it at all:
 # the two have to come out the same, or the screen goes back and forth between them.
@@ -91,7 +109,7 @@ check "cover that arrives in pieces" "$(./host art ../../../assets/demo/cover.jp
 check "and looks the same" "$(cmp "$out/whole.ppm" "$out/pieces.ppm" 2>&1)" ""
 check "cover kept in a quarter of the memory" "$(./host keep ../../../assets/demo/cover.jpg)" "rc=0 drawn=1 close=yes"
 check "three covers before, three after" "$(./host store)" "room for 7: yes, wrong: 0"
-check "event from a speaker" "$(./host event)" '1|7|207|Fast & <Loud>|Some Band|The "Album"|/getaa?s=1&u=a|/getaa?s=1&u=x-sonos-http%3anext.mp4'
+check "event from a speaker" "$(./host event)" '1|7|207|Fast & <Loud>|Some Band|The "Album"|/getaa?s=1&u=a|/getaa?s=1&u=x-sonos-http%3anext.mp4|x-rincon-cpcontainer:1004206calbum%3a12?a&b'
 ./host ui "$out" ../../../assets/demo/cover.jpg
 echo "screens drawn to $out (PPM files)"
 exit $fail

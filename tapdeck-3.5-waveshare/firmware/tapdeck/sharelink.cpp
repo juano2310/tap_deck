@@ -159,6 +159,14 @@ std::string enqueueUri(const Item& it) {
   return m ? std::string(m->prefix) + it.encoded : std::string();
 }
 
+bool isAt(const Item& it, const std::string& uri) {
+  if (it.encoded.empty()) return false;
+  auto low = [](std::string s) { for (char& c : s) c = (char)tolower((unsigned char)c); return s; };
+  const std::string all = low(uri), what = low(it.encoded);
+  size_t at = all.find(what);
+  return at != std::string::npos && !isalnum((unsigned char)all.c_str()[at + what.size()]);      // no longer number that begins the same
+}
+
 std::string metadata(const Item& it, int sn) {
   const Magic* m = magicFor(it.kind);
   if (!m) return std::string();
