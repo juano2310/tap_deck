@@ -1,9 +1,8 @@
 """UV artwork for the face plate, in the form that printed on the Fox One case.
 
-The face has three things on it: a label over the screen, the name under it, and the card zone
-drawn like the NFC area on the Fox One case: corner marks round the place the card rests, the
-reader's antenna as a faint ghost where it really is, the logo's tap sign (a ring with waves on both sides) in
-the middle of it, and arrows running down to the ledge. The logo is drawn by assets/logo/logo.py.
+The face has three things on it: a label over the screen, the name under it, and the card zone:
+corner marks round the place the card rests, and the logo's tap sign (a ring with waves on both
+sides) where the reader is behind the plate. The logo is drawn by assets/logo/logo.py.
 
     python artwork.py            # writes out/uv/ and the textures the renders use
 
@@ -34,24 +33,19 @@ import logo as L
 FONTS = os.path.join(HERE, "..", "..", "assets", "fonts")
 W, H = C.PLATE_W, C.PLATE_H
 
-# Inks: the bright one for words and the mark, the quiet one for numbers and lines, the faint one for the ghost
-INKS = {"dark": dict(text="#F2F1EC", muted="#8E8D86", faint="#56554F"),      # on a black plate
-        "light": dict(text="#1B1B19", muted="#77766F", faint="#C4C3BD")}     # on a white plate
+# Inks: the bright one for words and the mark, the quiet one for lines
+INKS = {"dark": dict(text="#F2F1EC", muted="#8E8D86"),      # on a black plate
+        "light": dict(text="#1B1B19", muted="#77766F")}     # on a white plate
 
 # Sizes, mm. Type sizes are the font size; capitals come out about 0.73 of that tall.
 LABEL_EM, LABEL_TRACK = 4.2, 0.4       # the two labels: capitals 3.1 mm (they were 1.7)
-SMALL_EM, SMALL_TRACK = 3.2, 0.3       # the words inside the card zone: capitals 2.3 mm
 NAME_EM, NAME_TRACK = 5.6, 1.1         # the name: capitals 4.1 mm (they were 2.2)
 LABEL_RISE = 6.0                       # label baseline above the top edge of the screen and card
 NAME_DROP = 10.6                       # name baseline below the bottom edge of the screen
 LINE = 0.3                             # every line (0.25 was the thinnest that printed on the Fox One case)
-MARK_LINE = 0.45                       # the arrows
 BRACKET_OUT = 1.6                      # corner marks sit this far outside the card, so they frame a resting card
 BRACKET_ARM = 7.0
-COIL = (39.3, 37.0)                    # the PN532's antenna loop, which runs just inside the board's edge
-COIL_TURNS, COIL_PITCH = 3, 1.1
 SIGN_W, SIGN_PEN = 14.0, 0.6           # the tap sign in the middle: its width, and the pen it is drawn with
-CLEAR = 0.8                            # the ghost keeps this far from everything else
 DPI = 1200
 MIN_CAP, MIN_LINE = 1.5, 0.25
 
@@ -151,12 +145,11 @@ def build():
         add(circle(cx, cy, r) + " " + circle(cx, cy, r - t), ink, (cx - r, cy - r, cx + r, cy + r), what, line=t, hollow=True)
 
     top = H - C.CARD_V1                                   # y of the top edge of the screen and of a resting card
-    mono, mono_r, bold = "JetBrainsMono-Medium.ttf", "JetBrainsMono-Regular.ttf", "Inter-Bold.otf"
+    mono, bold = "JetBrainsMono-Medium.ttf", "Inter-Bold.otf"
 
     # ---- the two labels and the name
-    for num, words, x0, limit in (("01", "NOW PLAYING", C.AA_U0, C.AA_U0 + C.AA_W), ("02", "TAP A CARD", C.CARD_U0, C.CARD_U0 + C.CARD_W)):
-        x = text(mono, num, LABEL_EM, x0, top - LABEL_RISE, LABEL_TRACK, "muted", "label " + num)
-        x = text(mono, words, LABEL_EM, x + 0.6 * LABEL_EM, top - LABEL_RISE, LABEL_TRACK, "text", "label " + words)
+    for words, x0, limit in (("NOW PLAYING", C.AA_U0, C.AA_U0 + C.AA_W), ("PLACE A CARD", C.CARD_U0, C.CARD_U0 + C.CARD_W)):
+        x = text(mono, words, LABEL_EM, x0, top - LABEL_RISE, LABEL_TRACK, "text", "label " + words)
         assert x <= limit + 0.01, "%s is %.1f mm too wide for its zone" % (words, x - limit)
     # the name, with the logo's mark before it: as tall as the capitals, standing on their line.
     # Where mark and name together are wider than the screen above them, both are made a little smaller.
@@ -183,35 +176,15 @@ def build():
         for by, dy in ((top - BRACKET_OUT, 1), (ledge - 1.2, -1)):
             line(bx, by, bx + dx * BRACKET_ARM, by, "muted", "corner mark")
             line(bx, by, bx, by + dy * BRACKET_ARM, "muted", "corner mark")
-    # words in the top corners
-    inset = 3.2
-    text(mono, "NFC", SMALL_EM, cx0 + inset, top + inset + 0.73 * SMALL_EM, SMALL_TRACK, "muted", "zone NFC")
-    text(mono_r, "13.56 MHz", SMALL_EM, cx1 - inset, top + inset + 0.73 * SMALL_EM, 0.0, "muted", "zone frequency", anchor="end")
-    # the reader's antenna, as a ghost, where it really is behind the plate
+    # the logo's tap sign over the middle of the reader, drawn with a lighter pen than on the logo's card
     ax, ay = C.NFC_UC, H - C.NFC_VC
-    for i in range(COIL_TURNS):
-        k = i * COIL_PITCH
-        ring(ax - COIL[0] / 2 + k, ay - COIL[1] / 2 + k, ax + COIL[0] / 2 - k, ay + COIL[1] / 2 - k, 2.2, "faint", "antenna ghost", t=MIN_LINE)
-    inner = (ax - COIL[0] / 2 + k + MIN_LINE, ay - COIL[1] / 2 + k + MIN_LINE, ax + COIL[0] / 2 - k - MIN_LINE, ay + COIL[1] / 2 - k - MIN_LINE)
-    # the logo's tap sign in the middle of the antenna, drawn with a lighter pen than on the logo's card.
-    # No card is drawn round it: the card here is the one that gets put down
     sh = L.sign_size(SIGN_W, SIGN_PEN)[0]
-    assert ax - SIGN_W / 2 - CLEAR >= inner[0] and ay - sh / 2 - CLEAR >= inner[1] and ay + sh / 2 + CLEAR <= inner[3], "the tap sign does not fit inside the antenna ghost"
     add(L.sign_path(ax, ay, SIGN_W, SIGN_PEN), "text", (ax - SIGN_W / 2, ay - sh / 2, ax + SIGN_W / 2, ay + sh / 2), "mark: tap sign", line=SIGN_PEN, hollow=True)
-    # arrows from the antenna down to the ledge, brightening on the way
-    aw, ah, pitch = 9.0, 3.2, 4.4
-    a0 = ay + COIL[1] / 2 + 3.2
-    for i, ink in enumerate(("faint", "muted", "text")):
-        y = a0 + i * pitch
-        tv = MARK_LINE / math.cos(math.atan2(ah, aw / 2))
-        pts = [(ax - aw / 2, y), (ax, y + ah), (ax + aw / 2, y), (ax + aw / 2, y - tv), (ax, y + ah - tv), (ax - aw / 2, y - tv)]
-        add("M" + " L".join("%.3f %.3f" % p for p in pts) + " Z", ink, (ax - aw / 2, y - tv, ax + aw / 2, y + ah), "arrow", line=MARK_LINE)
-    assert a0 + 2 * pitch + ah <= ledge - 2.5, "the arrows run into the ledge"
     return items
 
 
 def check(items):
-    """The rules the Fox One prints taught: sizes that print, nothing on an edge or a hole, the ghost kept apart."""
+    """The rules the Fox One prints taught: sizes that print, nothing on an edge or a hole."""
     problems = []
     wm = C.WIN_MARGIN + 2.4                                # the window with its chamfer, and a little more
     window = (C.AA_U0 - wm, H - C.AA_V1 - wm, C.AA_U0 + C.AA_W + wm, H - C.AA_V0 + wm)
@@ -229,18 +202,6 @@ def check(items):
             problems.append("%s is under %.1f mm cap height" % (it["what"], MIN_CAP))
         if it.get("line", 9) < MIN_LINE - 1e-6:
             problems.append("%s is thinner than %.2f mm" % (it["what"], MIN_LINE))
-    ghost = [it for it in items if it["ink"] == "faint" and it.get("hollow")]
-    rest = [it for it in items if not (it["ink"] == "faint" and it.get("hollow"))]
-    if ghost:
-        out = (min(g["box"][0] for g in ghost), min(g["box"][1] for g in ghost), max(g["box"][2] for g in ghost), max(g["box"][3] for g in ghost))
-        n = len(ghost) - 1
-        k = n * COIL_PITCH + MIN_LINE
-        inn = (out[0] + k, out[1] + k, out[2] - k, out[3] - k)
-        for it in rest:
-            b = it["box"]
-            inside = b[0] >= inn[0] + CLEAR and b[1] >= inn[1] + CLEAR and b[2] <= inn[2] - CLEAR and b[3] <= inn[3] - CLEAR
-            if not inside and hit(b, out, CLEAR):
-                problems.append("%s is within %.1f mm of the antenna ghost" % (it["what"], CLEAR))
     texts = [it for it in items if it["what"].endswith("text")]
     for i, p in enumerate(texts):
         for q in texts[i + 1:]:
@@ -282,10 +243,10 @@ def page_svg(img):
 def text_boxes(margin=1.2):
     """Areas of the plate that carry artwork, for the renders: (x0, x1, y0, y1) from the plate's top left."""
     items = build()
-    groups = {"label 01": [], "label 02": [], "name": [], "zone": []}
+    groups = {"label NOW": [], "label PLACE": [], "name": [], "zone": []}
     for it in items:
         w = it["what"]
-        key = ("label 01" if w.startswith(("label 01", "label NOW")) else "label 02" if w.startswith(("label 02", "label TAP")) else "name" if w.startswith("name") else "zone")
+        key = ("label NOW" if w.startswith("label NOW") else "label PLACE" if w.startswith("label PLACE") else "name" if w.startswith("name") else "zone")
         groups[key].append(it["box"])
     return [(min(b[0] for b in bs) - margin, max(b[2] for b in bs) + margin, min(b[1] for b in bs) - margin, max(b[3] for b in bs) + margin) for bs in groups.values()]
 

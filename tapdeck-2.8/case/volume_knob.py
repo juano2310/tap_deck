@@ -36,19 +36,19 @@ PCB, PCB_T = 25.4, 1.6
 HOLES = 20.32 / 2               # its four 2.5 mm holes, from the middle
 ENC_BODY = 14.0                 # the encoder's square body, which sits on the board turned by 45 degrees
 ENC_H = 7.0                     # how high it stands on the board, at most
-STANDOFF = 7.6                  # board to wall: the body never touches the wall
+STANDOFF = 10.6                 # board to wall. The encoder needs 7.6; the rest makes the knob less tall
 CONNECTOR_H = 3.2               # the cable sockets on the board's other side
 PLUG = 9.0                      # a plug and the bend of its cable, past the edge of the board
 
 POST_W = 6.0
 SCREW_PILOT, SCREW_DEPTH = 1.6, 5.6   # M2 x 6 through the board: 4.4 mm of thread
 
-KNOB_D = 28.0
+KNOB_D = 36.0
 KNOB_GAP = 1.2                  # knob to wall. Pressing it moves it by 0.5
 SHAFT_D, SHAFT_FLAT = 6.15, 4.65      # 6 mm shaft with a flat, 4.5 mm across. Tight or loose? Change it here
-NECK_ROOM = (11.0, 4.0)         # hollow under the knob for the threaded neck
+NECK_ROOM = (11.0, 1.0)         # hollow under the knob. The threaded neck ends inside the wall
 KNOB_TOP = 1.8                  # plastic over the end of the shaft
-RIBS = 48
+RIBS = 60
 
 WALL_IN = case.BODY_W - case.WALL
 

@@ -320,15 +320,31 @@ img, picture { display: block; max-width: 100%; }
 .scr__key + .scr__key { border-left: calc(1 * var(--px)) solid #63615a; }
 .scr__key svg { display: block; width: calc(8 * var(--px)); height: calc(13 * var(--px)); fill: none; stroke: currentColor; stroke-width: 2.6; }
 .fox .scr__key:focus-visible { outline: calc(2 * var(--px)) solid #fff; outline-offset: calc(-4 * var(--px)); }
-/* the 3.5 inch screens: 320 by 480 */
+/* The 3.5 inch screens, 320 by 480, have their own look: the cover from edge to edge, the words under it, round keys */
 .scr--35 { aspect-ratio: 320 / 480; --px: calc(100cqw / 320); }
-.scr--35 .scr__cover { left: calc(16 * var(--px)); top: calc(12 * var(--px)); width: calc(288 * var(--px)); height: calc(288 * var(--px)); }
-.scr--35 .scr__bar { top: calc(310 * var(--px)); height: calc(4 * var(--px)); }
-.scr--35 .scr__title { top: calc(320 * var(--px)); font-size: calc(19 * var(--px)); }
-.scr--35 .scr__artist { top: calc(348 * var(--px)); font-size: calc(16 * var(--px)); }
-.scr--35 .scr__album { top: calc(374 * var(--px)); font-size: calc(16 * var(--px)); }
-.scr--35 .scr__keys { top: calc(411 * var(--px)); }
-.scr--35 .scr__key { font-size: calc(13 * var(--px)); }
+.scr--35 .scr__cover { left: 0; top: 0; width: 100%; height: calc(320 * var(--px)); background: #282820; }
+.scr--35 .scr__bar { top: calc(320 * var(--px)); height: calc(3 * var(--px)); background: #484840; }
+.scr__words { left: calc(20 * var(--px)); right: calc(20 * var(--px)); top: calc(338 * var(--px)); line-height: calc(25 * var(--px)); }
+.scr__words--two { top: calc(331 * var(--px)); }
+.scr__words > * { position: static; display: block; line-height: inherit; }
+.scr--35 .scr__title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-wrap: balance; font-size: calc(21 * var(--px)); font-weight: 500; letter-spacing: -0.01em; }
+.scr__by { margin-top: calc(2 * var(--px)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: calc(16 * var(--px)); font-weight: 500; color: #b0b0a8; }
+.scr__volume { display: none; left: calc(18 * var(--px)); right: calc(20 * var(--px)); top: calc(323 * var(--px)); height: calc(85 * var(--px)); align-items: center; justify-content: space-between; color: #fff; font-size: calc(60 * var(--px)); font-weight: 500; letter-spacing: -0.025em; line-height: 1; font-feature-settings: "tnum"; }
+.scr__volume svg { width: calc(28 * var(--px)); height: calc(28 * var(--px)); color: #b0b0a8; }
+.scr--volume .scr__volume { display: flex; }
+.scr--volume .scr__words { visibility: hidden; }
+.scr--35 .scr__keys { top: calc(408 * var(--px)); border-top: 0; grid-template-columns: 2fr 1fr 2fr; }
+.scr--35 .scr__key + .scr__key { border-left: 0; }
+.scr--35 .scr__key svg, .scr__volume svg { fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.scr--35 .scr__key svg { width: calc(28 * var(--px)); height: calc(28 * var(--px)); }
+.scr--35 .scr__key:nth-child(2) { place-self: center; width: calc(52 * var(--px)); height: calc(52 * var(--px)); border-radius: 50%; background: #fff; color: #000; }
+.scr--35 .scr__key:nth-child(2):active { background: #b0b0a8; }
+.fox .scr--35 .scr__key:nth-child(2):focus-visible { outline-offset: calc(3 * var(--px)); }
+/* The knob while it is turned: six pictures from one rib to the next, over the still one */
+.shot__knob { display: block; position: absolute; visibility: hidden; background-size: 600% 100%; }
+.shot__knob.is-turning { visibility: visible; animation: knob-turn 0.24s steps(6) infinite; }
+.shot__knob.is-back { animation-direction: reverse; }
+@keyframes knob-turn { from { background-position: 0 0; } to { background-position: 120% 0; } }
 
 /* An album card, as the app prints it: 54 by 85.6 mm. One unit, --u, is a 540th of its width. */
 .crd { container-type: inline-size; position: relative; display: block; width: 100%; aspect-ratio: 540 / 856; overflow: hidden; border-radius: 5.89% / 3.71%; background: #0a0a09; color: #f2f1ec; font-family: var(--font-sans); text-align: left; --u: calc(100cqw / 540); }
@@ -523,7 +539,7 @@ img, picture { display: block; max-width: 100%; }
 /* The shape of each device picture, so the page keeps its place before the picture arrives (from shots.json) */
 [data-shot="hero"] { --w: 2240; --h: 1260; }
 [data-shot="hero-tall"] { --w: 1080; --h: 960; }
-[data-shot="device"] { --w: 1582; --h: 1445; }
+[data-shot="device"] { --w: 1727; --h: 1445; }
 [data-shot="version-28"] { --w: 1384; --h: 1211; }
 [data-shot="version-35-lcdwiki"] { --w: 1384; --h: 1211; }
 [data-shot="version-35-waveshare"] { --w: 1384; --h: 1211; }

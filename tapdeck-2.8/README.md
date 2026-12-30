@@ -82,13 +82,15 @@ A knob on the right side: turn it for the volume, press it for the [menu](#menu)
 and replaces only the body, so the face plate and the card ledge stay as they are. A group of rooms is turned up
 and down together. The firmware finds the knob by itself.
 
+The knob is 36 mm across and stands 15 mm off the side.
+
 | Qty | Part | Notes |
 |---|---|---|
 | 1 | Adafruit I2C rotary encoder breakout, product 5880 | The one with the encoder fitted. Product 4991 is the same board without it |
 | 1 | STEMMA QT / Qwiic cable with bare or socket ends, 15 cm or longer | Red 3V3, black GND, blue SDA, yellow SCL |
 | 4 | M2 x 6 screw | Through the board's corner holes into the posts |
 | 1 | Body: `case/out/3mf/tapdeck-body-volume-knob.3mf` | Instead of `tapdeck-body.3mf` |
-| 1 | Knob: `case/out/3mf/tapdeck-volume-knobs.3mf` | Two sizes. Measure the shaft from the encoder's metal body to its end, and use the one that fits: 15 or 20 mm |
+| 1 | Knob: `case/out/3mf/tapdeck-volume-knobs.3mf` | Two sizes. Measure the shaft from the encoder's metal body to its end, and use the one that fits: 15 or 20 mm. The one for 15 mm is 5 mm less tall |
 
 Join the cable's four wires to the same four pads of the PN532 as the reader's own: they share them.
 Put the encoder board in before the face plate, with the encoder towards the wall and the shaft through the hole, and
@@ -185,11 +187,10 @@ the front.
 
 ![The artwork with the plate's outline, window and ledge over it](docs/img/uv.png)
 
-What is on it: a label over the screen, the mark and the name under it, and the card zone drawn like the NFC
-area on the Fox One case. Corner marks frame the place a card rests, the reader's antenna is a
-faint ghost where it really sits behind the plate, the tap sign from the
-[logo](../README.md#logo) is in the middle of it, and three arrows run down to the ledge. A resting card covers everything but the corner
-marks and the label. The label capitals are 3.1 mm tall and the name's are 4.0 mm, with the mark as tall.
+What is on it: a label over the screen, the mark and the name under it, and the card zone. Corner marks frame
+the place a card rests, and the tap sign from the [logo](../README.md#logo) marks where the reader sits behind
+the plate. A resting card covers everything but the corner marks and the label. The label capitals are 3.1 mm
+tall and the name's are 4.0 mm, with the mark as tall.
 
 | File | Use |
 |---|---|
@@ -205,8 +206,8 @@ Print the one-image file, not the vector one. On the Fox One case, xTool Studio 
 ink under vector shapes, so the white text printed as nothing and the greys came out dark. The
 image gets the white layer. On the xTool Studio side it is the same routine as for that case:
 import `face_plate_uv_print.svg`, check it is 145.2 x 120 mm, ink mode White + Color with at
-least two white layers on black plastic, and make sure the white covers the grey labels and
-the faint antenna lines as well as the white text.
+least two white layers on black plastic, and make sure the white covers the grey
+corner marks as well as the white text.
 
 Two practical points. A smooth build plate gives the sharpest small lettering; the 3MF project
 is set to the textured plate, so change it there if you have a smooth one. And the plate does
