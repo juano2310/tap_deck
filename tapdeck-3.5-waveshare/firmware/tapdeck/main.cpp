@@ -82,7 +82,7 @@ void selectRoom(const std::string& uuid) {
     state.roomUuid = uuid;
     state.roomName = name;
     state.trackValid = false;
-    state.playedFrom.clear();
+    state.tappedLink.clear();
   }
   prefs.putString("room", uuid.c_str());
   prefs.putString("roomName", name.c_str());
@@ -230,6 +230,16 @@ static bool refreshRooms() {
   return true;
 }
 
+// Which album the room plays from is only told by the speaker's events. Until this time one may still
+// be on its way; 0 once it came. Only the network task uses it.
+static uint32_t albumBy = 0;
+
+static void forgetAlbum() {
+  albumBy = (millis() + 2000) | 1;
+  Guard g;
+  state.playedFrom.clear();
+}
+
 static void playLink(const std::string& link) {
   sharelink::Item it;
   if (!sharelink::parse(link, it)) { app::message(false, "Card", "Link not recognised.", link.substr(0, 30)); return; }
@@ -240,6 +250,7 @@ static void playLink(const std::string& link) {
   snprintf(key, sizeof(key), "sn%d", (int)it.service);
   int preferred = app::prefs.getInt(key, 0), before = preferred;
   sonos::PlayResult r = sonos::play(room, it, preferred);
+  forgetAlbum();
   LOG("[sonos] play %s %s in %s -> %d (account %d)\n", sharelink::serviceName(it.service), it.id.c_str(), room.name.c_str(), (int)r, preferred);
   if (r == sonos::PLAY_OK) {
     if (preferred != before) app::prefs.putInt(key, preferred);
@@ -351,7 +362,7 @@ static void readEvents() {
         state.trackAt = now;
         state.trackValid = true;
       }
-      if (e.hasTrack) state.playedFrom = e.from;
+      if (e.hasTrack) { state.playedFrom = e.from; albumBy = 0; }
       if (e.transport >= 0) e.transport = shownAs(e.transport, state.track);
       // Between two tracks a speaker is "changing" for a moment: no reason to show that it loads.
       if (e.transport >= 0 && e.transport != state.transport && !(e.transport == 3 && state.transport == 1)) setTransport(e.transport, now);
@@ -365,6 +376,29 @@ static void readEvents() {
     heard.lastAnswer = now;
     e = sonos::Event();
   }
+}
+
+// A card was put down. When the room has its music already, whatever was done in other rooms since,
+// that plays on, or goes on where it was paused. In a room that was only just chosen, the speaker's
+// first event is waited for.
+static void playCard(const sonos::Room& room, const std::string& me, const std::string& link) {
+  for (;;) {
+    if (!sonos::keepEvents(room.coordinatorIp, me)) { forgetAlbum(); break; }
+    readEvents();
+    if (!albumBy || due(albumBy)) break;
+    delay(20);
+  }
+  sharelink::Item it;
+  bool goesOn, waits;
+  {
+    Guard g;
+    goesOn = sharelink::parse(link, it) && sharelink::isAt(it, state.playedFrom) && state.transport != 0;
+    waits = goesOn && state.transport == 2;
+    if (waits) setTransport(1, millis());
+    if (goesOn) musicPlays();
+  }
+  if (goesOn) LOG("[nfc] the room has its music already: it %s\n", waits ? "goes on" : "plays on");
+  if (!goesOn || (waits && !sonos::command(room.coordinatorIp, "Play"))) playLink(link);
 }
 
 // ---- album covers
@@ -694,6 +728,7 @@ static void netTask(void*) {
   uint32_t roomsEvery = 5000;
   std::string groupId, groupOf;             // the group the room was in when it was last asked
   std::string askedRoom;                    // the room the last answer was about
+  std::string albumOf;                      // the speaker that state.playedFrom is about
   int failures = 0;
   bool forceRooms = true, roomsOk = false;
   if (covers::begin(ui::ART_SIZE)) LOG("[art] room for %d covers\n", covers::room());
@@ -731,9 +766,14 @@ static void netTask(void*) {
       heard.changed = true;
       heard.checkAt = millis() | 1;
     }
+    if (hasRoom && room.coordinatorIp != albumOf) {
+      albumOf = room.coordinatorIp;
+      forgetAlbum();
+    }
     for (const app::Cmd& c : cmds) {
       if (c.type == app::CMD_REFRESH_ROOMS) forceRooms = true;
-      else if (c.type == app::CMD_PLAY_LINK) playLink(c.arg);
+      else if (c.type == app::CMD_PLAY_CARD && hasRoom) playCard(room, me, c.arg);
+      else if (c.type == app::CMD_PLAY_LINK || c.type == app::CMD_PLAY_CARD) playLink(c.arg);
       else if (c.type == app::CMD_PLAY_IF_QUIET) {
         sonos::Track t;
         int s = hasRoom ? sonos::status(room.coordinatorIp, t, true) : -1;
@@ -757,6 +797,7 @@ static void netTask(void*) {
         sonos::dropEvents();
         told = false;
       }
+      if (!told) forgetAlbum();
       askSource(room.coordinatorIp);
     }
     if (!cmds.empty()) {
@@ -809,12 +850,14 @@ static void netTask(void*) {
         nameTrack(track);
         heard.lastAnswer = millis();
         if (track.follows) heard.regrouped = true;          // another speaker leads now
+        bool other;
+        { Guard g; other = track.title != state.track.title || track.number != state.track.number; }
+        if (other) forgetAlbum();           // it can be of another album: the event about it says
         Guard g;
         // The speaker counts whole seconds. One less than the screen shows is the same moment.
         bool same = t == 1 && state.transport == 1 && track.title == state.track.title && track.number == state.track.number;
         if (same && positionNow(heard.lastAnswer) == track.position + 1) track.position++;
         if (told && !heard.missedAt && (track.title != state.track.title || t != state.transport)) heard.missedAt = heard.lastAnswer | 1;
-        if (track.title != state.track.title || track.number != state.track.number) state.playedFrom.clear();      // only events tell it
         state.transport = t;
         state.track = track;
         state.trackAt = heard.lastAnswer;
@@ -856,7 +899,6 @@ static bool onCard(const uint8_t* uid, uint8_t n, bool lyingThere) {
     state.cardPresent = true;
     state.cardUid = hex(uid, n);
     state.cardLink.clear();
-    state.cardRoom.clear();
     armed = state.writeArmed;
     link = state.writeLink;
     what = state.writeWhat;
@@ -896,27 +938,16 @@ static bool onCard(const uint8_t* uid, uint8_t n, bool lyingThere) {
     } else if (music && use == app::USE_GAMES) {
       app::message(false, "Card", "This is a music card.", "Music is off in the settings.");
     } else if (music) {
-      bool goesOn, waits;                             // it was lifted, and the room still has its music; and that is paused
+      bool again, goesOn;                             // tapped twice; the room has its music, as far as is known here
       {
         Guard g;
         state.gameFront = false;                      // a game that runs stays on, behind the music
-        state.cardRoom = state.roomUuid;
-        uint32_t now = millis();
-        bool starts = state.loadingUntil && (int32_t)(state.loadingUntil - now) > 0;       // something else, perhaps
-        goesOn = link == state.leftLink && state.roomUuid == state.leftRoom && state.trackValid && !starts &&
-                 state.transport != 0 && sharelink::isAt(it, state.playedFrom);
-        waits = goesOn && state.transport == 2;
-        state.leftLink.clear();
-        if (waits) setTransport(1, now);
+        again = link == state.tappedLink;
+        state.tappedLink.clear();
+        goesOn = !again && state.trackValid && state.transport != 0 && sharelink::isAt(it, state.playedFrom);
       }
-      if (waits) {
-        app::push(app::CMD_TRANSPORT, "Play");
-      } else if (goesOn) {
-        LOG("[nfc] its music plays already\n");
-      } else {
-        if (!lyingThere) app::message(true, "Card", "Starting.", app::describe(it), "", 6000);
-        app::push(lyingThere ? app::CMD_PLAY_IF_QUIET : app::CMD_PLAY_LINK, link);
-      }
+      if (!lyingThere && !goesOn) app::message(true, "Card", "Starting.", app::describe(it), "", 6000);
+      app::push(lyingThere ? app::CMD_PLAY_IF_QUIET : again ? app::CMD_PLAY_LINK : app::CMD_PLAY_CARD, link);
     } else {
       app::message(false, "Card", "Link not recognised.", link.substr(0, 30));
     }
@@ -928,19 +959,15 @@ static bool onCard(const uint8_t* uid, uint8_t n, bool lyingThere) {
   return true;
 }
 
-// The music goes on without its card. `lay`: it was there for a while, not only tapped. Put back then,
-// it does not start its album over.
+// The music goes on without its card. `lay`: it was there for a while, not only tapped. After a tap the
+// next one starts the album over.
 static void cardLifted(bool lay) {
   {
     Guard g;
-    if (lay) {
-      state.leftLink = state.cardLink;
-      state.leftRoom = state.cardRoom;
-    }
+    if (!lay) state.tappedLink = state.cardLink;
     state.cardPresent = false;
     state.cardUid.clear();
     state.cardLink.clear();
-    state.cardRoom.clear();
   }
   LOG("[nfc] card lifted%s\n", lay ? "" : " after a tap");
 }

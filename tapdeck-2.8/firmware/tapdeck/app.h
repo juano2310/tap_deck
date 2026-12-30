@@ -11,7 +11,9 @@ namespace app {
 
 enum Use { USE_MUSIC, USE_GAMES, USE_BOTH };      // what the device is for, as kept in the settings
 
-enum CmdType { CMD_PLAY_LINK, CMD_PLAY_IF_QUIET, CMD_TRANSPORT, CMD_REFRESH_ROOMS };     // the second: only when nothing plays
+// PLAY_LINK starts from the beginning. PLAY_CARD goes on when the room has that music already.
+// PLAY_IF_QUIET only starts when nothing plays.
+enum CmdType { CMD_PLAY_LINK, CMD_PLAY_CARD, CMD_PLAY_IF_QUIET, CMD_TRANSPORT, CMD_REFRESH_ROOMS };
 struct Cmd {
   CmdType type;
   std::string arg;
@@ -51,9 +53,7 @@ struct State {
   // card on the pad
   bool cardPresent = false;
   std::string cardUid, cardLink;
-  std::string cardRoom;            // where the card that lies there started its music; empty when it did not
-  // the card that was lifted last, and the room it played in: put back, it does not start its album over
-  std::string leftLink, leftRoom;
+  std::string tappedLink;          // the card before, when it was only tapped: tapped again, its album starts over
   // writing a card
   bool writeArmed = false;
   std::string writeLink, writeWhat;
