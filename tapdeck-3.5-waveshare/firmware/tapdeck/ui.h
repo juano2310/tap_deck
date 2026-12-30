@@ -7,15 +7,23 @@
 
 namespace ui {
 
-enum Screen : uint8_t { BOOT, SETUP, IDLE, PLAYING, ROOMS, WRITE, MESSAGE, PAIR, UPDATE, GAME };
+enum Screen : uint8_t { BOOT, SETUP, IDLE, PLAYING, ROOMS, WRITE, MESSAGE, PAIR, UPDATE, GAME, MENU };
 enum Transport : uint8_t { STOPPED, RUNNING, PAUSED, LOADING };
 enum Status : uint8_t { ST_OFF, ST_OK, ST_ALERT, ST_MUTED };
 enum Action : uint8_t { A_NONE, A_PREV, A_TOGGLE, A_NEXT, A_OPEN_ROOMS, A_PICK_ROOM, A_BACK, A_CANCEL,
-                        A_SHOW_GAME, A_SHOW_MUSIC, A_STOP_GAME };
+                        A_SHOW_GAME, A_SHOW_MUSIC, A_STOP_GAME, A_OPEN_MENU, A_PICK_ITEM };
+// What a row of the menu is about. The three uses are in the order of app::Use.
+enum Item : uint8_t { I_ROOM, I_GAME, I_MUSIC, I_USE, I_WIFI, I_FOR_MUSIC, I_FOR_GAMES, I_FOR_BOTH, I_NEW_WIFI };
 
 struct Event {
   Action action = A_NONE;
-  int index = 0;
+  int index = 0;           // the room, or the Item
+};
+
+struct Row {
+  Item item;
+  std::string text, value;     // "Room", "Living Room"
+  bool on;                     // the one that is chosen now
 };
 
 struct Model {
@@ -28,6 +36,7 @@ struct Model {
   std::string room;        // selected room; the MiSTer's address when it is for games only
   std::string address;     // "tapdeck.local  192.168.1.57"
   std::string apName, apPage;
+  bool setupLeaves = false;    // the setup network was asked for in the menu: there is a way back
   // now playing: a song, or on the Game screen the game, its system and where it runs
   std::string title, artist, album;
   int icon = 0;            // stands where a cover may come or not; its place in fontIcon, from 1 on
@@ -42,6 +51,10 @@ struct Model {
   // room list
   std::vector<std::string> rooms;
   int roomSelected = -1;
+  // the menu, or a page of it
+  std::string menuTitle;
+  std::vector<Row> menu;
+  std::vector<std::string> menuFoot;     // what it says under the rows
   // write a card
   std::string writeWhat;   // "Spotify album"
   // Bluetooth pairing and firmware update
@@ -52,13 +65,19 @@ struct Model {
   std::string messageTag, messageHead, messageLine1, messageLine2;
 };
 
-// Cover square on the Playing and Game screens. The network task and the game task draw into it.
-constexpr int ART_X = 16, ART_Y = 12, ART_SIZE = 288;
-// Changes every time the cover area was wiped; a cover drawn for an older value is stale.
+// Cover square on the Playing and Game screens: the upper part of the screen, from edge to edge. The
+// network task and the game task draw into it.
+constexpr int ART_X = 0, ART_Y = 0, ART_SIZE = 320;
+// Changes every time the cover area was wiped; a cover drawn for an older value is stale. -1 while it
+// is being wiped.
 int artEpoch();
 
 void render(const Model& m, uint32_t nowMs);
 Event touch(const Model& m, bool down, int x, int y);
+// The knob: pressed, it opens the menu, as a tap on a song's cover does. In a list it goes from row to row, and pressed it takes one.
+// Turned on another screen it does nothing here: there it is the volume.
+Event knob(const Model& m, int steps, bool press);
+bool isList(const Model& m);
 void invalidate();  // forces a full redraw on the next render
 
 }  // namespace ui

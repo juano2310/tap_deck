@@ -11,7 +11,7 @@ namespace app {
 
 enum Use { USE_MUSIC, USE_GAMES, USE_BOTH };      // what the device is for, as kept in the settings
 
-enum CmdType { CMD_PLAY_LINK, CMD_TRANSPORT, CMD_REFRESH_ROOMS };
+enum CmdType { CMD_PLAY_LINK, CMD_PLAY_IF_QUIET, CMD_TRANSPORT, CMD_REFRESH_ROOMS };     // the second: only when nothing plays
 struct Cmd {
   CmdType type;
   std::string arg;
@@ -25,6 +25,7 @@ struct State {
   std::string roomUuid, roomName;
   // now playing
   bool trackValid = false;
+  std::string playedFrom;          // the address of the album or playlist it came from; empty when not known
   sonos::Track track;
   uint32_t trackAt = 0;            // when the speaker gave track.position
   // the last try at the album cover, for the status the app and a browser can read
@@ -50,6 +51,9 @@ struct State {
   // card on the pad
   bool cardPresent = false;
   std::string cardUid, cardLink;
+  std::string cardRoom;            // where the card that lies there started its music; empty when it did not
+  // the card that was lifted last, and the room it played in: put back, it does not start its album over
+  std::string leftLink, leftRoom;
   // writing a card
   bool writeArmed = false;
   std::string writeLink, writeWhat;

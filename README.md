@@ -6,7 +6,8 @@
   Tap Deck
 </h1>
 
-Tap an NFC card and the album starts on Sonos. Leave the card on the ledge while it plays. The
+Tap an NFC card and the album starts on Sonos. Leave the card on the ledge while it plays or take it
+away: the music plays on. The
 screen shows the cover, the song, the artist and the album, with Previous, Pause or Play, and Next.
 When the room plays a line-in, the TV or a radio station, it shows the name of that, with an icon
 where there is no cover.
@@ -48,7 +49,8 @@ the tap zone of each face plate.
 | `assets/logo/png/` | The same as PNG. `tapdeck_mark.png` is 200 px wide, with `2.0x` and `3.0x` copies |
 
 - The mark stands on no tile. On the web site, on the device's screen, on the face plate and in the title of
-  this page it stands before the name, as tall as the capitals; in the app it stands alone.
+  this page it stands before the name, as tall as the capitals; in the app it stands alone, and so it does on
+  the 3.5" screens, which have the name printed under them.
 - Two inks only: #F2F1EC on dark, #0A0A09 on light. No other colours, tilt or outline.
 - Keep a quarter of its width free around it, and do not show it under 20 px wide.
 - On the case it is printed in the tap zone, with a lighter line.
@@ -71,7 +73,7 @@ Open http://tapdeck.local, enter the MiSTer's address under **Use for** and choo
 | Use for | What it does |
 |---|---|
 | Music | Album cards play on Sonos. This is how it comes |
-| Games | Game cards start on the MiSTer. It does not look for speakers, and the volume knob does nothing |
+| Games | Game cards start on the MiSTer. It does not look for speakers, and the volume knob only opens the menu |
 | Both | Each card goes where it belongs |
 
 The address is a name, such as `mister.local`, or a number, which the router should then always give to the
@@ -83,12 +85,14 @@ MiSTer. Zaparoo listens on port 7497; for another one add it, as in `mister.loca
 Write card. The Zaparoo app's cards work as well, and all of them also work on a reader at the MiSTer.
 
 **Screen.** While a game runs, the screen shows its cover, its title and its system. **Stop** ends the game and
-goes back to the MiSTer's menu; it asks "Sure?" and wants a second tap, as Zaparoo does not save first. Covers are the ones
-Zaparoo has for the game; without one the square names the system.
+goes back to the MiSTer's menu; it asks first and wants a second tap, as Zaparoo does not save first. Covers are the ones
+Zaparoo has for the game; without one the square names the system, or shows a game pad on the 3.5" screens. There the keys
+are signs: a square for Stop, a note for Music.
 
 When music plays as well, a game that starts takes the screen, and the music plays on. **Music** or a tap on the cover shows the
-song, and a tap on the song's cover shows the game again. A music card brings the song to the front. The volume
-knob is always for the speakers.
+song, and a tap on the song's cover shows the game again. A music card brings the song to the front. Turning the
+volume knob is always for the speakers; pressing it opens a [menu](tapdeck-2.8/README.md#menu). With no game running, a tap on
+the song's cover opens it too.
 
 A card for the game that already runs does not start it again. A card that lies on the ledge when the Tap Deck
 gets power starts no game, because somebody may be playing.

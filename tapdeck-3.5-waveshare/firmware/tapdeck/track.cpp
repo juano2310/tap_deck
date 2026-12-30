@@ -175,7 +175,7 @@ void EventParser::onChar(char c) {
   if (skip_) return;
   if (c == ' ' && !named_) {              // the name is whole: is it one of those of use?
     static const char* const wanted[] = {"TransportState", "CurrentTrack", "CurrentTrackURI", "CurrentTrackDuration",
-                                         "CurrentTrackMetaData", "r:NextTrackURI", "r:NextTrackMetaData"};
+                                         "CurrentTrackMetaData", "r:NextTrackURI", "r:NextTrackMetaData", "r:EnqueuedTransportURI"};
     named_ = true;
     skip_ = true;
     for (const char* w : wanted)
@@ -196,12 +196,16 @@ void EventParser::onTag() {
   else if (name == "CurrentTrackURI") { uri_ = v; event_.hasTrack = true; }
   else if (name == "CurrentTrackDuration") { int s = text::hmsToSeconds(v); if (s > 0) event_.track.duration = s; }
   else if (name == "CurrentTrackMetaData") { meta_.swap(v); event_.hasTrack = true; }
+  else if (name == "r:EnqueuedTransportURI") with_ = v;
   else if (name == "r:NextTrackURI") { nextUri_ = v; event_.hasNext = true; }
   else if (name == "r:NextTrackMetaData") { nextMeta_.swap(v); event_.hasNext = true; }
 }
 
 Event EventParser::finish() {
-  if (event_.hasTrack) readTrack(meta_, uri_, event_.track);
+  if (event_.hasTrack) {
+    readTrack(meta_, uri_, event_.track);
+    event_.from = with_.empty() ? uri_ : with_;
+  }
   if (event_.hasNext) {
     readTrack(nextMeta_, nextUri_, event_.next);
   }

@@ -67,14 +67,37 @@ bottom, set `LCD_FLIP` to 1 in `firmware/tapdeck/config.h` and build again:
 
 Only `board.cpp`, `board.h` and `config.h` differ from the LCDwiki version, apart from comments.
 
+### Screens
+
 ![Screens](docs/img/screens.png)
+
+Drawn by the firmware's own drawing code, compiled for the PC. This is the design of both 3.5" versions; the 2.8" has its own.
+
+Every screen but the room list is laid out like a printed card: a square picture from edge to edge, and a black
+panel under it with the words.
+
+| | |
+|---|---|
+| Square, 320 x 320 | The cover. Without one a line drawing on dark grey; blue with a tick when something worked, orange when it did not |
+| Line under it, 3 px | How far the song, an update or the volume is. Not there when there is nothing to tell |
+| Panel | A headline, one or two lines of text, and the keys as signs. Margins are 20 px |
+| Text | Inter Medium 24 (headlines), 21 (songs, rooms) and 16 (the rest), with the font's own kerning; JetBrains Mono 13 and 17 for legends and addresses; Inter 60 for a code, a percentage or the volume |
+
+Covers come in many sizes (a speaker sends 400 or 640 px, for example). Each pixel is the exact mean of the part of the
+picture it covers, so round shapes stay round at any size. The last 24 covers stay in the extra memory. Text sizes are in
+`firmware/tools/mkfonts.py`, colours in `firmware/tapdeck/gfx.h`, and the drawings in `../assets/icons/icons.py`.
 
 ## What has been checked, and what has not
 
 Checked on a PC: plate, module, brackets and screw heads fit the 2.8" body with nothing touching, also on
 the way in; the parts print without supports, in the STL and in Bambu Studio's toolpaths; the link and
-card tests pass; the firmware compiles (55 % of the program space). Not checked: anything on real
-hardware.
+card tests pass; the firmware compiles (54 % of the program space).
+
+Checked on the board, in its printed case: it starts, the picture is the right way up, it joins the Wi-Fi, finds
+the speakers and the card reader, and reads cards. A cover from a speaker is complete about 0.95 s after the board asks for
+it (mean of eight, the same cover each time), of which the speaker takes about 0.6 s. The first one after a start took
+1.3 to 1.5 s, and one took 3 s while the speaker was starting an album. One it has kept takes less than 0.1 s. Not checked: where a touch
+lands, the app over Bluetooth while a cover loads, and updates.
 
 ## Source
 

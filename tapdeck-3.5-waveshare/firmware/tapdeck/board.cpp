@@ -48,6 +48,40 @@ bool command(uint8_t c, const uint8_t* data = nullptr, size_t n = 0) {
   return passed(esp_lcd_panel_io_tx_param(io, c, data, n), "command");
 }
 
+// A restart can hit a chip in the middle of an answer. The chips keep their power, so it goes on
+// holding the data line and nothing on the bus can be reached, not even after another restart. It lets
+// go when it gets the clock for the rest of its answer. The clock line can be held too (the card reader
+// does it): then only taking the power off helps. Returns the clocks it took, 0 when the bus was free,
+// -1 when it stays blocked.
+int freeBus(int& sda, int& scl) {
+  pinMode(PIN_I2C_SDA, INPUT_PULLUP);
+  pinMode(PIN_I2C_SCL, INPUT_PULLUP);
+  delay(2);
+  sda = digitalRead(PIN_I2C_SDA);
+  scl = digitalRead(PIN_I2C_SCL);
+  if (sda && scl) return 0;
+  for (int i = 0; i < 50 && !digitalRead(PIN_I2C_SCL); i++) delay(2);    // a chip may hold the clock for a while
+  digitalWrite(PIN_I2C_SCL, HIGH);
+  pinMode(PIN_I2C_SCL, OUTPUT_OPEN_DRAIN);
+  int clocks = 0;
+  while (clocks < 600 && !digitalRead(PIN_I2C_SDA)) {
+    digitalWrite(PIN_I2C_SCL, LOW);
+    delayMicroseconds(5);
+    digitalWrite(PIN_I2C_SCL, HIGH);
+    delayMicroseconds(5);
+    clocks++;
+  }
+  digitalWrite(PIN_I2C_SDA, LOW);                              // a stop: whoever still listens starts over
+  pinMode(PIN_I2C_SDA, OUTPUT_OPEN_DRAIN);
+  delayMicroseconds(5);
+  digitalWrite(PIN_I2C_SDA, HIGH);
+  delayMicroseconds(5);
+  bool ok = digitalRead(PIN_I2C_SDA) && digitalRead(PIN_I2C_SCL);
+  pinMode(PIN_I2C_SDA, INPUT_PULLUP);
+  pinMode(PIN_I2C_SCL, INPUT_PULLUP);
+  return ok ? clocks : -1;
+}
+
 bool i2cWrite(uint8_t addr, uint8_t reg, uint8_t value) {
   board::I2cLock lock;
   Wire.beginTransmission(addr);
@@ -148,8 +182,12 @@ I2cLock::~I2cLock() { xSemaphoreGive(i2cLock); }
 void begin() {
   lcdLock = xSemaphoreCreateMutex();
   i2cLock = xSemaphoreCreateMutex();
+  // A restart in the middle of a transfer can leave the card reader holding the bus until its power is
+  // taken off. So every restart waits for the end of the transfer, and no other one starts.
+  esp_register_shutdown_handler([]() { xSemaphoreTake(i2cLock, pdMS_TO_TICKS(200)); });
   pinMode(PIN_LCD_BL, OUTPUT);
   digitalWrite(PIN_LCD_BL, LOW);
+  int sda, scl, clocks = freeBus(sda, scl);
   bool bus = Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, I2C_HZ);     // first: the display's reset needs it
   if (bus) Wire.setTimeOut(60);
 
@@ -164,6 +202,8 @@ void begin() {
     touchOk = i2cRead(TOUCH_ADDR, 0x02, &fingers, 1);
     if (!touchOk) delay(20);
   }
+  if (clocks > 0) Serial.printf("[i2c] a chip held the data line, free after %d clocks\n", clocks);
+  if (clocks < 0) Serial.printf("[i2c] a chip holds the %s line: take the power off for a moment\n", scl ? "data" : "clock");
   Serial.printf("[touch] %s\n", touchOk ? "ready" : "not found");
 }
 

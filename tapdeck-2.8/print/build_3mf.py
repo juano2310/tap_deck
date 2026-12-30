@@ -44,6 +44,9 @@ JOBS = [
     dict(file="tapdeck-volume-knobs.3mf", plate="Knobs for a 15 and a 20 mm shaft", process="0.16mm Standard @BBL H2D",
          parts=[("volume_knob_15.stl", "Knob, 15 mm shaft", 1), ("volume_knob_20.stl", "Knob, 20 mm shaft", 1)],
          changes=dict(STRONG)),
+    dict(file="tapdeck-uv-rig.3mf", plate="UV printing prop", process="0.20mm Standard @BBL H2D",
+         parts=[("uv_rig.stl", "UV printing prop", 1)],
+         changes=dict()),
     dict(file="tapdeck-usb-socket-test.3mf", plate="USB socket test piece", process="0.16mm Standard @BBL H2D",
          parts=[("usb_socket_test.stl", "USB socket test piece", 1)],
          changes=dict(STRONG, seam_position="back")),      # same as the body, so the fit is the same

@@ -3,7 +3,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "gfx.h"
+
 #ifdef ESP_PLATFORM
+#include <esp_heap_caps.h>
 #include <esp_partition.h>
 #endif
 
@@ -157,6 +160,7 @@ Slot slots[SLOTS];
 int count, side;                             // how many slots; pixels a side
 uint32_t slotBytes, turns;
 std::vector<uint64_t> wanted;
+uint16_t* pictures;                          // with memory to spare they are here, as they are, and not in the flash
 
 int filling = -1, nextRow;                   // the slot being filled, and the row it waits for
 uint64_t fillingName;
@@ -213,13 +217,36 @@ bool clearPiece(uint32_t at) {
 void covers::testPlace(uint32_t bytes) { placeSize = bytes; }
 #endif
 
+// Room for as many pictures as three quarters of the extra memory hold. Nothing to erase and nothing to pack:
+// taking one in and drawing it again take a fraction of the time.
+static int openMemory(size_t each) {
+#ifdef ESP_PLATFORM
+  size_t most = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) / 4 * 3;
+#else
+  size_t most = SLOTS * each;
+#endif
+  int n = most / each < (size_t)SLOTS ? (int)(most / each) : SLOTS;
+  if (n < 7) return 0;                       // the flash has room for those
+#ifdef ESP_PLATFORM
+  pictures = (uint16_t*)heap_caps_malloc(n * each, MALLOC_CAP_SPIRAM);
+#else
+  pictures = (uint16_t*)malloc(n * each);
+#endif
+  return pictures ? n : 0;
+}
+
 bool covers::begin(int size) {
-  uint32_t bytes = openPlace();
   stop();
   memset(slots, 0, sizeof(slots));
   count = 0;
-  if (!bytes || size <= 0 || size % 8) return false;
+  free(pictures);
+  pictures = nullptr;
+  if (size <= 0 || size % 8) return false;
   side = size;
+  if (gfx::ROOMY) count = openMemory((size_t)size * size * 2);
+  if (count) return true;
+  uint32_t bytes = openPlace();
+  if (!bytes) return false;
   slotBytes = (uint32_t)size * size / 2;
   count = bytes / slotBytes < (uint32_t)SLOTS ? (int)(bytes / slotBytes) : SLOTS;
   return count > 0;
@@ -240,6 +267,13 @@ bool covers::draw(const std::string& name, art::PushFn push, void* ctx, int x, i
   int at = find(nameOf(name));
   if (at < 0) return false;
   slots[at].turn = ++turns;
+  if (pictures) {
+    const int most = 40;                     // lines at a time: the screen is not held up for all of it
+    const uint16_t* from = pictures + (size_t)at * side * side;
+    for (int l = 0; l < side; l += most)
+      if (!push(ctx, x, y + l, side, side - l < most ? side - l : most, from + l * side)) return false;
+    return true;
+  }
   uint32_t lineBytes = side * 2;
   uint32_t* line = (uint32_t*)malloc(lineBytes);
   uint16_t* out = (uint16_t*)malloc(side * 4 * sizeof(uint16_t));
@@ -270,16 +304,22 @@ bool covers::start(const std::string& name) {
     for (int i = 0; i < count; i++)
       if ((pass || !isWanted(slots[i].name)) && (at < 0 || slots[i].turn < slots[at].turn)) at = i;
   slots[at].name = 0;
+  nextRow = 0;
+  if (pictures) { filling = at; return true; }
   rows = (uint16_t*)malloc(side * 4 * sizeof(uint16_t));
   if (!rows) return false;
   filling = at;
   erased = at * slotBytes / SECTOR * SECTOR;
-  nextRow = 0;
   return true;
 }
 
 bool covers::row(int y, int w, const uint16_t* px) {
   if (filling < 0 || y != nextRow || w != side) return false;
+  if (pictures) {
+    memcpy(pictures + ((size_t)filling * side + y) * side, px, side * sizeof(uint16_t));
+    nextRow++;
+    return true;
+  }
   memcpy(rows + (y & 3) * side, px, side * sizeof(uint16_t));
   nextRow++;
   if ((y & 3) != 3) return true;

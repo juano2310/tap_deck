@@ -15,6 +15,10 @@ namespace {
 
 TwoWire& bus = Wire;        // shared with the touch chip: see board::I2cLock
 uint8_t sak = 0xFF;
+uint8_t card[10], cardLen = 0;      // the one present() found
+int chances = 0;                    // how often it may still be selected again
+enum Reach : int8_t { UNSET = -1, NEAR, FAR };
+Reach reach = UNSET;                // what the reader is set to
 
 bool ready(uint16_t timeoutMs) {
   uint32_t start = millis();
@@ -72,7 +76,55 @@ int exchange(const uint8_t* cmd, uint8_t n, uint8_t* reply, uint8_t cap, uint16_
   return dataLen;
 }
 
-bool tagCommand(const uint8_t* tx, uint8_t n, uint8_t* rx, uint8_t rxCap, int& rxLen) {
+const int CHANCES = 6;
+
+// FAR is how the chip comes (UM0701-02, table 19): full power, for a card held in front of the plate.
+// A card that lies on the plate is only some 6 mm from the antenna, and that is too much for it: one
+// was seen in 0 of 40 looks. With less power (the third value) and less gain (the first) it was seen
+// in every look, at half the power and at a quarter. NEAR is between those two.
+void setReach(Reach to) {
+  if (to == reach) return;
+  const bool near = to == NEAR;
+  const uint8_t analog[] = {0x32, 0x0A, (uint8_t)(near ? 0x49 : 0x59), 0xF4, (uint8_t)(near ? 0x18 : 0x3F), 0x11, 0x4D, 0x85, 0x61, 0x6F, 0x26, 0x62, 0x87};
+  uint8_t r[4];
+  if (exchange(analog, sizeof(analog), r, sizeof(r), 100) >= 0) reach = to;
+}
+
+void changeReach() { setReach(reach == NEAR ? FAR : NEAR); }
+
+// Looks for a card. `fresh`: the field is off for a moment before. A card that was slid into it can
+// have got too little power to start properly, and may then stay silent until it has had none at all.
+bool select(bool fresh, uint8_t* uid, uint8_t& uidLen) {
+  const uint8_t off[] = {0x32, 0x01, 0x00}, on[] = {0x32, 0x01, 0x01};
+  const uint8_t list[] = {0x4A, 0x01, 0x00};                   // one ISO 14443-A target
+  uint8_t r[24];
+  if (fresh) {
+    exchange(off, sizeof(off), r, sizeof(r), 100);
+    delay(8);
+    exchange(on, sizeof(on), r, sizeof(r), 100);
+    delay(6);                                                  // a card may take 5 ms to start
+  }
+  int n = exchange(list, sizeof(list), r, sizeof(r), 400);
+  if (n < 6 || r[0] != 1) return false;
+  if (r[5] > 10 || 6 + r[5] > n) return false;
+  sak = r[4];
+  uidLen = r[5];
+  memcpy(uid, r + 6, uidLen);
+  return true;
+}
+
+// After an answer that was lost a card does not listen until it is selected again. Half of the
+// chances are taken with the other reach.
+bool selectAgain() {
+  while (chances > 0) {
+    if (--chances % 2 == 0) changeReach();
+    uint8_t uid[10], n = 0;
+    if (select(true, uid, n)) return n == cardLen && memcmp(uid, card, n) == 0;
+  }
+  return false;
+}
+
+bool tagCommandOnce(const uint8_t* tx, uint8_t n, uint8_t* rx, uint8_t rxCap, int& rxLen) {
   uint8_t cmd[24] = {0x40, 0x01};                              // InDataExchange with target 1
   if (n + 2 > (int)sizeof(cmd)) return false;
   memcpy(cmd + 2, tx, n);
@@ -83,6 +135,14 @@ bool tagCommand(const uint8_t* tx, uint8_t n, uint8_t* rx, uint8_t rxCap, int& r
   if (rxLen > rxCap) rxLen = rxCap;
   memcpy(rx, reply + 1, rxLen);
   return true;
+}
+
+// Reading a page or writing it does no harm when it is done twice.
+bool tagCommand(const uint8_t* tx, uint8_t n, uint8_t* rx, uint8_t rxCap, int& rxLen) {
+  do {
+    if (tagCommandOnce(tx, n, rx, rxCap, rxLen)) return true;
+  } while (selectAgain());
+  return false;
 }
 
 bool readPages(uint8_t page, uint8_t* out16) {                 // NTAG READ: four pages at once
@@ -110,6 +170,8 @@ bool begin() {
       exchange(sam, sizeof(sam), reply, sizeof(reply), 200);
       const uint8_t retries[] = {0x32, 0x05, 0xFF, 0x01, 0x02}; // give up quickly when no card is there
       exchange(retries, sizeof(retries), reply, sizeof(reply), 200);
+      reach = UNSET;
+      setReach(NEAR);
       return true;
     }
     delay(100);
@@ -118,15 +180,18 @@ bool begin() {
 }
 
 bool present(uint8_t* uid, uint8_t& uidLen) {
-  const uint8_t list[] = {0x4A, 0x01, 0x00};                   // one ISO 14443-A target
-  uint8_t r[24];
-  int n = exchange(list, sizeof(list), r, sizeof(r), 400);
-  if (n < 6 || r[0] != 1) return false;
-  sak = r[4];
-  uidLen = r[5];
-  if (uidLen > 10 || 6 + uidLen > n) return false;
-  memcpy(uid, r + 6, uidLen);
+  // A card that is there keeps its power: a phone would come up with another number each time.
+  static bool found = false;
+  chances = CHANCES;
+  found = select(!found, uid, uidLen);
+  if (!found) { changeReach(); return false; }                 // the next look is with the other reach
+  cardLen = uidLen;
+  memcpy(card, uid, uidLen);
   return true;
+}
+
+std::string effort() {
+  return "selected again " + std::to_string(CHANCES - chances) + "x, " + (reach == NEAR ? "near" : "far");
 }
 
 Result readCard(ndef::Kind& kind, std::string& text) {

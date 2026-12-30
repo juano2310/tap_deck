@@ -82,6 +82,7 @@ void selectRoom(const std::string& uuid) {
     state.roomUuid = uuid;
     state.roomName = name;
     state.trackValid = false;
+    state.playedFrom.clear();
   }
   prefs.putString("room", uuid.c_str());
   prefs.putString("roomName", name.c_str());
@@ -350,6 +351,7 @@ static void readEvents() {
         state.trackAt = now;
         state.trackValid = true;
       }
+      if (e.hasTrack) state.playedFrom = e.from;
       if (e.transport >= 0) e.transport = shownAs(e.transport, state.track);
       // Between two tracks a speaker is "changing" for a moment: no reason to show that it loads.
       if (e.transport >= 0 && e.transport != state.transport && !(e.transport == 3 && state.transport == 1)) setTransport(e.transport, now);
@@ -376,7 +378,7 @@ struct Fetch {
 };
 static Fetch coming;
 
-static int drawnEpoch = -1;                 // the screen and the cover that were drawn last
+static int drawnEpoch = -1;                 // the screen and the cover that were drawn last, -1 while one is only there in part
 static int paintedEpoch = -1;               // the last screen that got any of a cover
 static std::string drawnName;
 
@@ -389,6 +391,7 @@ static std::string coverName(const sonos::Track& t) {
 
 static bool paint(int epoch, int x, int y, int w, int h, const uint16_t* px) {
   paintedEpoch = epoch;
+  drawnEpoch = -1;                          // the one that was there has lost these rows
   return board::pushArt(epoch, x, y, w, h, px);
 }
 
@@ -523,7 +526,7 @@ static size_t httpRead(void* ctx, uint8_t* buf, size_t n) {
 
 // The rows of a cover from the network: onto the screen, and into the store.
 static bool coverRow(void*, int x, int y, int w, int h, const uint16_t* px) {
-  if (h == 1 && x == ui::ART_X) covers::row(y - ui::ART_Y, w, px);
+  for (int i = 0; i < h && x == ui::ART_X; i++) covers::row(y - ui::ART_Y + i, w, px + i * w);
   return coming.ahead || paint(coming.epoch, x, y, w, h, px);
 }
 
@@ -618,7 +621,7 @@ static void tendCovers(const std::string& speaker) {
     int epoch = app::artOn(ui::PLAYING);
     if (epoch < 0) return;
     if (name.empty()) {
-      if (epoch == drawnEpoch) wipeCover(epoch);          // a new screen starts plain
+      if (epoch == drawnEpoch || epoch == paintedEpoch) wipeCover(epoch);          // a new screen starts plain
       drawnEpoch = epoch;
       drawnName = name;
       return;
@@ -626,7 +629,9 @@ static void tendCovers(const std::string& speaker) {
     if (name != tried || epoch != triedEpoch) { tried = name; triedEpoch = epoch; tries = 0; }
     if (tries && (int32_t)(millis() - again) < 0) return;
     uint32_t began = millis();
+    ble::quiet(true);                       // with the radio shared a cover takes twice as long to come in
     Cover c = fetchCover(speaker, t, false, epoch);
+    ble::quiet(false);
     int took = (int)(millis() - began);
     bool turned = coming.ahead;             // another track plays by now
     LOG("[art] %s: http %d, decode %d, %d ms, try %d%s\n", c.from.c_str(), c.http, c.decode, took, tries + 1,
@@ -729,6 +734,12 @@ static void netTask(void*) {
     for (const app::Cmd& c : cmds) {
       if (c.type == app::CMD_REFRESH_ROOMS) forceRooms = true;
       else if (c.type == app::CMD_PLAY_LINK) playLink(c.arg);
+      else if (c.type == app::CMD_PLAY_IF_QUIET) {
+        sonos::Track t;
+        int s = hasRoom ? sonos::status(room.coordinatorIp, t, true) : -1;
+        if (s == 1 || s == 3) LOG("[nfc] the room plays already: the card starts nothing\n");
+        else playLink(c.arg);
+      }
       else if (c.type == app::CMD_TRANSPORT && hasRoom) sonos::command(room.coordinatorIp, c.arg.c_str());
     }
 
@@ -770,9 +781,10 @@ static void netTask(void*) {
     // track is due: after a command, and in the last two seconds of the one that plays. Less often
     // when nothing plays, while a phone is linked over Bluetooth, which needs the radio too, and
     // when the speaker does not answer.
-    bool busy, soon, over;
+    bool busy, soon, over, plays;
     {
       Guard g;
+      plays = state.transport == 1;
       busy = state.transport == 1 || state.transport == 3 || state.loadingUntil;
       int left = state.track.duration - positionNow(millis());
       over = state.transport == 1 && state.track.duration > 0 && left <= 0;
@@ -788,7 +800,9 @@ static void netTask(void*) {
       lastPoll = millis();
       heard.checkAt = 0;
       sonos::Track track;
-      int t = sonos::status(room.coordinatorIp, track, !cmds.empty());
+      // Right after a pause the position has moved as well since the last look: only while the music
+      // is known to play does that say that it goes on.
+      int t = sonos::status(room.coordinatorIp, track, !plays || !cmds.empty());
       if (t >= 0) {
         failures = 0;
         t = shownAs(t, track);
@@ -800,6 +814,7 @@ static void netTask(void*) {
         bool same = t == 1 && state.transport == 1 && track.title == state.track.title && track.number == state.track.number;
         if (same && positionNow(heard.lastAnswer) == track.position + 1) track.position++;
         if (told && !heard.missedAt && (track.title != state.track.title || t != state.transport)) heard.missedAt = heard.lastAnswer | 1;
+        if (track.title != state.track.title || track.number != state.track.number) state.playedFrom.clear();      // only events tell it
         state.transport = t;
         state.track = track;
         state.trackAt = heard.lastAnswer;
@@ -831,7 +846,7 @@ static std::string hex(const uint8_t* d, uint8_t n) {
 }
 
 // `lyingThere`: it was on the pad when the device started. That starts no game: after a power cut or
-// a change of the settings somebody may be in the middle of one.
+// a change of the settings somebody may be in the middle of one. Music only starts in a quiet room.
 // Returns false when the card should be read again on the next pass.
 static bool onCard(const uint8_t* uid, uint8_t n, bool lyingThere) {
   bool armed;
@@ -840,6 +855,8 @@ static bool onCard(const uint8_t* uid, uint8_t n, bool lyingThere) {
     Guard g;
     state.cardPresent = true;
     state.cardUid = hex(uid, n);
+    state.cardLink.clear();
+    state.cardRoom.clear();
     armed = state.writeArmed;
     link = state.writeLink;
     what = state.writeWhat;
@@ -864,8 +881,8 @@ static bool onCard(const uint8_t* uid, uint8_t n, bool lyingThere) {
   }
   ndef::Kind kind;
   nfc::Result r = nfc::readCard(kind, link);
-  LOG("[nfc] card %s read %d %s\n", hex(uid, n).c_str(), (int)r, link.c_str());
-  if (r == nfc::FAILED) return false;                 // card still moving: try again
+  LOG("[nfc] card %s read %d, %s %s\n", hex(uid, n).c_str(), (int)r, nfc::effort().c_str(), link.c_str());
+  if (r == nfc::FAILED) return false;                 // still moving, or hard to hear: try again
   app::Use use;
   { Guard g; use = state.use; }
   if (r == nfc::OK && kind == ndef::TEXT && use == app::USE_MUSIC) r = nfc::EMPTY;      // some text, nothing to play
@@ -879,9 +896,27 @@ static bool onCard(const uint8_t* uid, uint8_t n, bool lyingThere) {
     } else if (music && use == app::USE_GAMES) {
       app::message(false, "Card", "This is a music card.", "Music is off in the settings.");
     } else if (music) {
-      { Guard g; state.gameFront = false; }           // a game that runs stays on, behind the music
-      app::message(true, "Card", "Starting.", app::describe(it), "", 6000);
-      app::push(app::CMD_PLAY_LINK, link);
+      bool goesOn, waits;                             // it was lifted, and the room still has its music; and that is paused
+      {
+        Guard g;
+        state.gameFront = false;                      // a game that runs stays on, behind the music
+        state.cardRoom = state.roomUuid;
+        uint32_t now = millis();
+        bool starts = state.loadingUntil && (int32_t)(state.loadingUntil - now) > 0;       // something else, perhaps
+        goesOn = link == state.leftLink && state.roomUuid == state.leftRoom && state.trackValid && !starts &&
+                 state.transport != 0 && sharelink::isAt(it, state.playedFrom);
+        waits = goesOn && state.transport == 2;
+        state.leftLink.clear();
+        if (waits) setTransport(1, now);
+      }
+      if (waits) {
+        app::push(app::CMD_TRANSPORT, "Play");
+      } else if (goesOn) {
+        LOG("[nfc] its music plays already\n");
+      } else {
+        if (!lyingThere) app::message(true, "Card", "Starting.", app::describe(it), "", 6000);
+        app::push(lyingThere ? app::CMD_PLAY_IF_QUIET : app::CMD_PLAY_LINK, link);
+      }
     } else {
       app::message(false, "Card", "Link not recognised.", link.substr(0, 30));
     }
@@ -893,13 +928,33 @@ static bool onCard(const uint8_t* uid, uint8_t n, bool lyingThere) {
   return true;
 }
 
+// The music goes on without its card. `lay`: it was there for a while, not only tapped. Put back then,
+// it does not start its album over.
+static void cardLifted(bool lay) {
+  {
+    Guard g;
+    if (lay) {
+      state.leftLink = state.cardLink;
+      state.leftRoom = state.cardRoom;
+    }
+    state.cardPresent = false;
+    state.cardUid.clear();
+    state.cardLink.clear();
+    state.cardRoom.clear();
+  }
+  LOG("[nfc] card lifted%s\n", lay ? "" : " after a tap");
+}
+
 static void nfcTask(void*) {
   bool ok = nfc::begin();
   LOG("[nfc] PN532 %s\n", ok ? "found" : "not answering on I2C 0x24");
   { Guard g; state.nfcOk = ok; }
   uint8_t last[10], lastLen = 0;
-  bool held = false;
-  int misses = 0, looks = 0;
+  const uint32_t LIFTED = 1000;                // ms without a sign of it. A card can be missed now and then where it lies
+  const uint32_t LAY = 3000;                   // ms on the pad from which on it was put there, not tapped
+  bool there = false, held = false;            // a card is on the pad; and it was read
+  uint32_t readAt = 0, seenAt = 0, countedAt = 0;
+  int looks = 0, failures = 0, seen = 0, counted = 0;
   bool lying = false;                          // the card was there when the device started
   for (;;) {
     if (updater::active()) { delay(250); continue; }
@@ -911,30 +966,85 @@ static void nfcTask(void*) {
       continue;
     }
     uint8_t uid[10], n = 0;
-    bool there = nfc::present(uid, n);
-    if (looks < 3) { looks++; lying = lying || there; }        // three looks: the reader can miss a card once
-    else if (!there) lying = false;
-    if (there) {
-      misses = 0;
+    bool now = nfc::present(uid, n);
+    if (looks < 3) { looks++; lying = lying || now; }          // three looks: the reader can miss a card once
+    if (now) {
+      there = true;
+      seenAt = millis();
       bool same = held && n == lastLen && memcmp(uid, last, n) == 0;
       if (!same) {
-        if (onCard(uid, n, lying)) { held = true; lastLen = n; memcpy(last, uid, n); }
+        if (onCard(uid, n, lying)) {
+          held = true;
+          readAt = seenAt;
+          failures = 0;
+          lastLen = n;
+          memcpy(last, uid, n);
+          looks = 3;                           // whatever comes after this one was put there
+          lying = false;
+        } else {
+          held = false;
+          // It is there but cannot be read: say so once, and go on trying.
+          if (++failures == 3) app::message(false, "Card", "Card not read.", "Lift it and put it down again.");
+        }
       }
-    } else if (held && ++misses >= 3) {        // lifted off the pad
-      held = false;
+    } else if (there && millis() - seenAt > LIFTED) {          // lifted off the pad
+      cardLifted(held && seenAt - readAt >= LAY);
+      there = held = lying = false;
+      failures = 0;
       lastLen = 0;
-      Guard g;
-      state.cardPresent = false;
-      state.cardUid.clear();
-      state.cardLink.clear();
     }
-    delay(150);
+    // How well a card is heard where it lies, for whoever reads the serial log.
+    if (there) {
+      if (!counted) countedAt = millis();
+      counted++;
+      seen += now;
+    }
+    if (counted && (!there || millis() - countedAt >= 15000)) {
+      LOG("[nfc] card seen in %d of %d looks\n", seen, counted);
+      seen = counted = 0;
+    }
+    delay(80);
   }
 }
 
 // ---------------------------------------------------------------- screen task (loop)
 
-static bool roomsOpen = false;
+// What lies over the usual screens: the menu, a page of it, or the list of rooms.
+enum class Page : uint8_t { NONE, MENU, USE_FOR, WIFI, ROOMS };
+static Page page = Page::NONE;
+static Page under = Page::NONE;       // where Back goes from there
+static uint32_t pageUsed = 0;         // the last touch or turn: left alone, the page closes
+static bool wifiAsked = false;        // the setup network is open because the menu was asked for it
+
+static void openPage(Page p) {
+  under = page == Page::MENU && p != Page::MENU ? Page::MENU : Page::NONE;
+  page = p;
+  if (p == Page::ROOMS) app::push(app::CMD_REFRESH_ROOMS);
+}
+
+// The rows of the menu or one of its pages. The caller holds the lock.
+static void buildMenu(ui::Model& m, const app::State& s) {
+  static const char* const uses[] = {"Music", "Games", "Both"};
+  m.menu.clear();
+  m.menuFoot.clear();
+  if (page == Page::USE_FOR) {
+    m.menuTitle = "Use for";
+    for (int i = 0; i < 3; i++) m.menu.push_back({(ui::Item)(ui::I_FOR_MUSIC + i), uses[i], "", (int)s.use == i});
+    m.menuFoot = {"A change restarts the Tap Deck."};
+  } else if (page == Page::WIFI) {
+    m.menuTitle = "Wi-Fi";
+    m.menu.push_back({ui::I_NEW_WIFI, "New network", "", false});
+    m.menuFoot = {"Restarts, then waits for your phone on " AP_NAME "."};
+  } else {
+    m.menuTitle = "Menu";
+    if (!m.gamesOnly) m.menu.push_back({ui::I_ROOM, "Room", s.roomName.empty() ? "Choose" : s.roomName, false});
+    if (m.otherRuns && s.gameFront) m.menu.push_back({ui::I_MUSIC, "Show music", s.track.title, false});
+    else if (m.otherRuns) m.menu.push_back({ui::I_GAME, "Show game", s.gameTitle, false});
+    if (!s.mister.empty()) m.menu.push_back({ui::I_USE, "Use for", uses[s.use], false});     // games need its address
+    m.menu.push_back({ui::I_WIFI, "Wi-Fi", s.ssid, false});
+    m.menuFoot = {m.address, "Version " FW_VERSION};
+  }
+}
 
 static void buildModel(ui::Model& m) {
   uint32_t now = millis();
@@ -951,7 +1061,7 @@ static void buildModel(ui::Model& m) {
   else if (!s.wifiUp && (!s.wifiLostAt || now - s.wifiLostAt > 10000)) m.screen = ui::BOOT;     // back within seconds: the music stays on the screen
   else if (msg) m.screen = ui::MESSAGE;
   else if (s.writeArmed) m.screen = ui::WRITE;
-  else if (roomsOpen) m.screen = ui::ROOMS;
+  else if (page != Page::NONE) m.screen = page == Page::ROOMS ? ui::ROOMS : ui::MENU;
   else if (s.gameOn && (s.gameFront || !music)) m.screen = ui::GAME;
   else if (music) m.screen = ui::PLAYING;
   else m.screen = ui::IDLE;
@@ -969,6 +1079,7 @@ static void buildModel(ui::Model& m) {
   m.address = std::string(HOSTNAME ".local  ") + s.ip;
   m.apName = AP_NAME;
   m.apPage = "http://192.168.4.1";
+  m.setupLeaves = wifiAsked;
   m.title = s.track.title;
   m.artist = s.track.artist;
   m.album = s.track.album;
@@ -1000,6 +1111,7 @@ static void buildModel(ui::Model& m) {
       if (s.rooms[i].uuid == s.roomUuid) m.roomSelected = (int)i;
     }
   }
+  if (m.screen == ui::MENU) buildMenu(m, s);
   m.writeWhat = s.writeWhat;
   m.messageOk = s.messageOk;
   m.messageTag = s.messageTag;
@@ -1013,6 +1125,37 @@ void app::drawNow() {
   buildModel(m);
   app::uiScreen.store(m.screen);
   ui::render(m, millis());
+}
+
+// A row of the menu was taken.
+static void choose(ui::Item item) {
+  switch (item) {
+    case ui::I_ROOM: openPage(Page::ROOMS); break;
+    case ui::I_USE: openPage(Page::USE_FOR); break;
+    case ui::I_WIFI: openPage(Page::WIFI); break;
+    case ui::I_GAME:
+    case ui::I_MUSIC: {
+      page = Page::NONE;
+      Guard g;
+      state.gameFront = item == ui::I_GAME;
+      break;
+    }
+    case ui::I_FOR_MUSIC:
+    case ui::I_FOR_GAMES:
+    case ui::I_FOR_BOTH: {
+      app::Use use = (app::Use)(item - ui::I_FOR_MUSIC), now;
+      std::string mister;
+      { Guard g; now = state.use; mister = state.mister; }
+      if (use != now) app::saveUse(use, mister);              // restarts
+      page = Page::NONE;
+      break;
+    }
+    case ui::I_NEW_WIFI:
+      app::prefs.putBool("askWifi", true);                    // see setup()
+      delay(200);
+      ESP.restart();
+      break;
+  }
 }
 
 static void handle(const ui::Event& e) {
@@ -1038,14 +1181,25 @@ static void handle(const ui::Event& e) {
       if (sure) app::stopGame();
       break;
     }
-    case ui::A_OPEN_ROOMS: roomsOpen = true; app::push(app::CMD_REFRESH_ROOMS); break;
-    case ui::A_BACK: roomsOpen = false; break;
+    case ui::A_OPEN_ROOMS: openPage(Page::ROOMS); break;
+    case ui::A_OPEN_MENU: {
+      openPage(Page::MENU);
+      Guard g;
+      state.messageUntil = 0;                 // whoever wants the menu has read it
+      break;
+    }
+    case ui::A_PICK_ITEM: choose((ui::Item)e.index); break;
+    case ui::A_BACK:
+      if (wifiAsked) ESP.restart();           // out of the setup network, back to the one it knows
+      page = under;
+      under = Page::NONE;
+      break;
     case ui::A_CANCEL: app::cancelWrite(); break;
     case ui::A_PICK_ROOM: {
       std::string uuid;
       { Guard g; if (e.index >= 0 && e.index < (int)state.rooms.size()) uuid = state.rooms[e.index].uuid; }
       if (!uuid.empty()) app::selectRoom(uuid);
-      roomsOpen = false;
+      page = Page::NONE;
       break;
     }
     default: break;
@@ -1059,8 +1213,9 @@ static void startAccessPoint() {
   state.apMode = true;
 }
 
-// The knob on the side: turning it is the volume, pressing it is play or pause.
-static void readKnob(uint32_t now) {
+// The knob on the side: turning it is the volume, pressing it opens the menu. In a list it goes from row
+// to row instead, and pressing takes one. True when it was used.
+static bool readKnob(const ui::Model& m, uint32_t now) {
   const int PER_CLICK = 2;                    // of 100
   int steps;
   bool pressed;
@@ -1068,7 +1223,7 @@ static void readKnob(uint32_t now) {
   {
     Guard g;
     state.knobOk = ok;
-    if (steps && state.wifiUp && !state.roomUuid.empty() && state.use != app::USE_GAMES) {
+    if (steps && !ui::isList(m) && state.wifiUp && !state.roomUuid.empty() && state.use != app::USE_GAMES) {
       bool shown = state.volumeUntil && (int32_t)(state.volumeUntil - now) > 0;
       if (!shown) state.volume = -1;          // it may have been changed elsewhere: the speaker says what it is
       state.volumeTurn = constrain(state.volumeTurn + steps * PER_CLICK, -40, 40);
@@ -1076,7 +1231,8 @@ static void readKnob(uint32_t now) {
       state.volumeUntil = (now + 2000) | 1;
     }
   }
-  if (pressed && state.use != app::USE_GAMES) handle({ui::A_TOGGLE, 0});
+  handle(ui::knob(m, steps, pressed));
+  return steps || pressed;
 }
 
 void setup() {
@@ -1114,7 +1270,9 @@ void setup() {
   WiFi.onEvent([](arduino_event_id_t e, arduino_event_info_t info) {
     if (e == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) LOG("[wifi] not joined, reason %d\n", (int)info.wifi_sta_disconnected.reason);
   });
-  if (state.ssid.empty()) {
+  wifiAsked = !state.ssid.empty() && app::prefs.getBool("askWifi", false);
+  if (wifiAsked) app::prefs.remove("askWifi");      // once: the next start joins the network as always
+  if (state.ssid.empty() || wifiAsked) {
     startAccessPoint();
   } else {
     WiFi.begin(state.ssid.c_str(), pass.c_str());
@@ -1159,7 +1317,7 @@ void loop() {
   // After some refusals the Wi-Fi library stops trying by itself. Ask again every 15 s.
   static uint32_t lastJoin = 0;
   if (connected) lastJoin = now;
-  else if (known && !updater::active() && now - lastJoin > 15000) { lastJoin = now; WiFi.reconnect(); }
+  else if (known && !wifiAsked && !updater::active() && now - lastJoin > 15000) { lastJoin = now; WiFi.reconnect(); }
   if (connected && !mdnsOn) {
     mdnsOn = MDNS.begin(HOSTNAME);
     if (mdnsOn) MDNS.addService("http", "tcp", 80);
@@ -1185,7 +1343,9 @@ void loop() {
   buildModel(m);
   if (down && m.screen == ui::MESSAGE) { Guard g; state.messageUntil = 0; }   // a tap dismisses a message
   handle(ui::touch(m, down, x, y));
-  if (!updater::active()) readKnob(now);
+  bool turned = !updater::active() && readKnob(m, now);
+  if (down || turned) pageUsed = now;
+  else if (page != Page::NONE && now - pageUsed > 30000) page = Page::NONE;      // back to what plays
 
   app::uiScreen.store(m.screen);
   ui::render(m, now);

@@ -141,6 +141,9 @@ I2cLock::~I2cLock() { xSemaphoreGive(i2cLock); }
 void begin() {
   lcdLock = xSemaphoreCreateMutex();
   i2cLock = xSemaphoreCreateMutex();
+  // A restart in the middle of a transfer can leave the card reader holding the bus until its power is
+  // taken off. So every restart waits for the end of the transfer, and no other one starts.
+  esp_register_shutdown_handler([]() { xSemaphoreTake(i2cLock, pdMS_TO_TICKS(200)); });
   pinMode(PIN_LCD_BL, OUTPUT);
   digitalWrite(PIN_LCD_BL, LOW);
   pinMode(PIN_AMP_OFF, OUTPUT);

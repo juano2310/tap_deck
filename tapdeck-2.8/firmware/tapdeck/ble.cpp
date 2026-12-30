@@ -57,6 +57,7 @@ std::atomic<uint32_t> codeSince{0};
 
 constexpr uint16_t NOBODY = 0xFFFF;
 std::atomic<uint16_t> phone{NOBODY};          // handle of the connection
+std::atomic<bool> begun{false};
 
 // How often the two sides meet, in units of 1.25 ms, and how long the link survives silence, in
 // units of 10 ms: 6 s, more than a search for networks keeps the radio.
@@ -281,10 +282,18 @@ void begin() {
   a->setName(DEVICE_NAME);
   xTaskCreatePinnedToCore(task, "ble", 7 * 1024, nullptr, 1, nullptr, 0);
   a->start();
+  begun = true;
   Serial.printf("[ble] on, %u free memory\n", (unsigned)ESP.getFreeHeap());
 }
 
 bool connected() { return phone != NOBODY; }
+
+void quiet(bool on) {
+  if (!begun || connected()) return;           // after a phone has left it can be found again by itself
+  NimBLEAdvertising* a = NimBLEDevice::getAdvertising();
+  if (on) a->stop();
+  else if (!a->isAdvertising()) a->start();
+}
 
 std::string pairingCode() {
   uint32_t c = code;

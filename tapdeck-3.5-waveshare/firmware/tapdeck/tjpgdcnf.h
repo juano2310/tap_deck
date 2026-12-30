@@ -24,7 +24,15 @@
 /  1: Enable
 */
 
+#ifdef ESP_PLATFORM
+#include <sdkconfig.h>
+#endif
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+#define JD_FASTDECODE	2
+#pragma GCC optimize("O2")	/* for the decoder and art.cpp: the rest is built for size */
+#elif !defined(JD_FASTDECODE)
 #define JD_FASTDECODE	1
+#endif
 /* Optimization level
 /  0: Basic optimization. Suitable for 8/16-bit MCUs.
 /     Workspace of 3100 bytes needed.

@@ -8,6 +8,7 @@
 namespace gfx {
 
 constexpr int W = 320, H = 480;
+constexpr bool ROOMY = true;        // megabytes of extra memory: covers are kept as they are, and scaled in a finer way
 typedef uint16_t Color;  // RGB565
 
 constexpr Color rgb(uint8_t r, uint8_t g, uint8_t b) {
@@ -15,12 +16,11 @@ constexpr Color rgb(uint8_t r, uint8_t g, uint8_t b) {
 }
 
 // Fox One colours, adjusted for this panel. Its backlight shows through dark areas as a blue
-// glow, so the ground is pure black and the greys and rules are lighter than in the app.
+// glow, so the ground is pure black and the greys are lighter than in the app.
 constexpr Color BG = rgb(0, 0, 0);
-constexpr Color SURFACE = rgb(0x30, 0x30, 0x2D);
-constexpr Color LINE = rgb(0x62, 0x61, 0x5C);
-constexpr Color FAINT = rgb(0xA6, 0xA5, 0x9E);
-constexpr Color MUTED = rgb(0xC8, 0xC7, 0xC0);
+constexpr Color SURFACE = rgb(0x28, 0x28, 0x20);           // the picture area without a picture, and what is under a finger
+constexpr Color LINE = rgb(0x48, 0x48, 0x40);
+constexpr Color MUTED = rgb(0xB0, 0xB0, 0xA8);
 constexpr Color TEXT = rgb(0xFF, 0xFF, 0xFF);
 constexpr Color OK = rgb(0x57, 0xA6, 0xFF);
 constexpr Color ALERT = rgb(0xFF, 0x6A, 0x3D);
@@ -33,25 +33,31 @@ struct Glyph {
   int8_t xo, yo;  // left bearing, top above the baseline
 };
 
+// How much closer two letters stand than their widths say, "To" for example.
+struct Kern {
+  uint16_t a, b;  // code points
+  int8_t by;      // 1/512 of the font's size
+};
+
 struct Font {
   const Glyph* glyphs;
   const uint8_t* bmp;
   uint16_t count;
   uint8_t px;
   int8_t ascent, descent;
+  const Kern* kerns = nullptr;      // sorted by a, then b
+  uint16_t kernCount = 0;
 };
 
-extern const Font fontDisplay;   // Inter Medium 48: the one headline of a screen
-extern const Font fontTitle;     // Inter Bold 22: track title
-extern const Font fontMeta;      // Inter Medium 18: artist and album under it
-extern const Font fontRow;       // Inter Medium 32: list rows
-extern const Font fontBody;      // Inter Medium 24: sentences, artist
-extern const Font fontWordmark;  // Inter Bold 21
-extern const Font fontLabel;     // JetBrains Mono Bold 18: uppercase legends
-extern const Font fontMono;      // JetBrains Mono Medium 25: data
-extern const Font fontSmall;     // JetBrains Mono Medium 15: the network address only
-extern const Font fontArrow;     // Inter Medium 42: the < > and arrow glyphs
-extern const Font fontIcon;      // our icons, 144 square: from assets/icons/icons.py, their middle on the baseline
+// Four sizes of text and one for large numbers: tools/mkfonts.py bakes them.
+extern const Font fontNumber;    // Inter Medium 60: a pairing code, a percentage, the volume. Digits only
+extern const Font fontHead;      // Inter Medium 24: what a screen says
+extern const Font fontTitle;     // Inter Medium 21: the song, the names in a list
+extern const Font fontBody;      // Inter Medium 16: everything under those
+extern const Font fontLabel;     // JetBrains Mono Bold 13: uppercase legends, addresses
+extern const Font fontData;      // JetBrains Mono Medium 17: what is to be typed somewhere
+extern const Font fontIcon;      // drawings 128 square in a cover's place, their middle on the baseline
+extern const Font fontKey;       // the same 28 square: play, next, a tick and so on
 
 // Implemented by the display driver (lcd.cpp on the board, the host harness in tests).
 // Pixels are RGB565 in native byte order.
@@ -65,7 +71,7 @@ class Strip {
  public:
   static constexpr int MAX_PIXELS = W * 100;
   static constexpr int BAND_PIXELS = MAX_PIXELS;  // all of it is in memory at once: there is room
-  static constexpr int MAX_OPS = 14;                 // things drawn into one strip
+  static constexpr int MAX_OPS = 24;                 // things drawn into one strip
   Strip(int x, int y, int w, int h, Color bg);
   void fill(int x, int y, int w, int h, Color c);          // screen coordinates
   void rule(int y, Color c = LINE) { fill(x0_, y, w_, 1, c); }

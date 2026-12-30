@@ -79,13 +79,31 @@ To build it: arduino-cli, or Arduino IDE 2 with the same choices, and the esp32 
 lock in `nfc.cpp` belong to this board. The other files are copies of the 2.8" version's: make a fix
 there and run `python tools/check_shared.py --copy`.
 
+### Screens
+
 ![Screens](docs/img/screens.png)
+
+Drawn by the firmware's own drawing code, compiled for the PC. This is the design of both 3.5" versions; the 2.8" has its own.
+
+Every screen but the room list is laid out like a printed card: a square picture from edge to edge, and a black
+panel under it with the words.
+
+| | |
+|---|---|
+| Square, 320 x 320 | The cover. Without one a line drawing on dark grey; blue with a tick when something worked, orange when it did not |
+| Line under it, 3 px | How far the song, an update or the volume is. Not there when there is nothing to tell |
+| Panel | A headline, one or two lines of text, and the keys as signs. Margins are 20 px |
+| Text | Inter Medium 24 (headlines), 21 (songs, rooms) and 16 (the rest), with the font's own kerning; JetBrains Mono 13 and 17 for legends and addresses; Inter 60 for a code, a percentage or the volume |
+
+Covers come in many sizes (a speaker sends 400 or 640 px, for example). Each pixel is the exact mean of the part of the
+picture it covers, so round shapes stay round at any size. The last 24 covers stay in the extra memory. Text sizes are in
+`firmware/tools/mkfonts.py`, colours in `firmware/tapdeck/gfx.h`, and the drawings in `../assets/icons/icons.py`.
 
 ## What has been checked, and what has not
 
 Checked on a PC: the plate and board fit the 2.8" body with nothing touching, also on the way in; the
 plate prints without supports, in the STL and in Bambu Studio's toolpaths; the link and card tests
-pass; the firmware compiles (55 % of the program space).
+pass; the firmware compiles (54 % of the program space).
 
 Not checked: anything on real hardware. Two sizes to compare with your board before printing:
 

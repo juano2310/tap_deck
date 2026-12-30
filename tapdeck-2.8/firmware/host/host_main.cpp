@@ -20,9 +20,11 @@
 #include "../tapdeck/zapmsg.h"
 
 static uint16_t fb[gfx::W * gfx::H];
+static int tooEarly;           // drawn in the cover's place while a cover was let in
 
 namespace gfx {
 void lcdPush(int x, int y, int w, int h, const uint16_t* px) {
+  if (y < ui::ART_Y + ui::ART_SIZE && ui::artEpoch() >= 0) tooEarly++;
   for (int j = 0; j < h; j++)
     for (int i = 0; i < w; i++) {
       int X = x + i, Y = y + j;
@@ -82,7 +84,11 @@ static std::string wrapped(std::string s, int times) {
   return s;
 }
 
-static bool keepRow(void*, int, int y, int w, int, const uint16_t* px) { return covers::row(y, w, px); }
+static bool keepRow(void*, int, int y, int w, int h, const uint16_t* px) {
+  for (int i = 0; i < h; i++)
+    if (!covers::row(y + i, w, px + i * w)) return false;
+  return true;
+}
 
 int main(int argc, char** argv) {
   std::string cmd = argc > 1 ? argv[1] : "";
@@ -94,6 +100,28 @@ int main(int argc, char** argv) {
     int n = sharelink::serviceNumbers(it.service, sn);
     printf("%s\n", sharelink::enqueueUri(it).c_str());
     for (int i = 0; i < n; i++) printf("%d\n%s\n", sn[i], sharelink::metadata(it, sn[i]).c_str());
+    return 0;
+  }
+  // The network task draws the cover as soon as it is let in, beside the screen task: not before that
+  // is done with the place.
+  if (cmd == "wipe") {
+    ui::Model m;
+    m.title = "A Song";
+    for (ui::Screen s : {ui::PLAYING, ui::GAME}) {
+      m.screen = ui::MESSAGE;
+      ui::render(m, 0);
+      int before = ui::artEpoch();
+      m.screen = s;
+      tooEarly = 0;
+      ui::render(m, 0);
+      printf("%d %s ", tooEarly, ui::artEpoch() > before ? "new" : "old");
+    }
+    printf("\n");
+    return 0;
+  }
+  if (cmd == "from" && argc > 3) {           // is what plays from this card?
+    sharelink::Item it;
+    printf("%s\n", sharelink::parse(argv[2], it) && sharelink::isAt(it, argv[3]) ? "yes" : "no");
     return 0;
   }
   if (cmd == "ndef" && argc > 2) {
@@ -211,7 +239,7 @@ int main(int argc, char** argv) {
   }
   // What a tap means on the Game and Playing screens: on the three keys, then on the cover.
   if (cmd == "taps") {
-    static const char* const names[] = {"-", "prev", "toggle", "next", "rooms", "pick", "back", "cancel", "game", "music", "stop"};
+    static const char* const names[] = {"-", "prev", "toggle", "next", "rooms", "pick", "back", "cancel", "game", "music", "stop", "menu"};
     for (ui::Screen screen : {ui::GAME, ui::PLAYING})
       for (bool both : {false, true}) {
         ui::Model m;
@@ -227,9 +255,50 @@ int main(int argc, char** argv) {
     ui::Model m;                             // and with a line-in, which has nothing to skip to
     m.screen = ui::PLAYING;
     m.skips = false;
-    for (int i = 0; i < 3; i++) {
-      ui::touch(m, true, gfx::W * (2 * i + 1) / 6, gfx::H - 20);
+    for (int i = 0; i < 4; i++) {
+      ui::touch(m, true, i < 3 ? gfx::W * (2 * i + 1) / 6 : gfx::W / 2, i < 3 ? gfx::H - 20 : gfx::H / 4);
       printf("%s ", names[ui::touch(m, false, 0, 0).action]);
+    }
+    printf("\n");
+    return 0;
+  }
+  // The knob, from the Playing screen on: knob <n rooms> and then how far it is turned, or p for a press.
+  // Screens follow each other as in main.cpp. Prints what each step did, and where Back or a pick leads;
+  // "stale" when the screen is not what it would be if all of it was drawn anew.
+  if (cmd == "knob" && argc > 2) {
+    static const char* const items[] = {"room", "game", "music", "use", "wifi", "for music", "for games", "for both", "new wifi"};
+    ui::Model m;
+    m.screen = ui::PLAYING;
+    m.menuTitle = "Menu";
+    m.menu = {{ui::I_ROOM, "Room", "Room 2", false}, {ui::I_USE, "Use for", "Both", false}, {ui::I_WIFI, "Wi-Fi", "Home", false}};
+    for (int i = 0; i < atoi(argv[2]); i++) m.rooms.push_back("Room " + std::to_string(i));
+    m.roomSelected = 2;
+    ui::render(m, 0);
+    for (int i = 3; i < argc; i++) {
+      std::string a = argv[i];
+      if (a == "touch") {                    // a finger on the bar over the list, taken off elsewhere
+        ui::touch(m, true, gfx::W - 20, 20);
+        ui::touch(m, true, gfx::W - 20, gfx::H / 2);
+        ui::touch(m, false, 0, 0);
+        continue;
+      }
+      ui::Event e = ui::knob(m, a == "p" ? 0 : atoi(a.c_str()), a == "p");
+      if (e.action == ui::A_OPEN_MENU) { printf("menu/"); m.screen = ui::MENU; }
+      else if (e.action == ui::A_BACK) { printf("back/"); m.screen = m.screen == ui::ROOMS ? ui::MENU : ui::PLAYING; }
+      else if (e.action == ui::A_PICK_ROOM) { printf("pick %d/", e.index); m.screen = ui::PLAYING; }
+      else if (e.action == ui::A_PICK_ITEM) {
+        printf("%s/", items[e.index]);
+        if (e.index == ui::I_ROOM) m.screen = ui::ROOMS;
+        else if (e.index == ui::I_USE) {
+          m.menuTitle = "Use for";
+          m.menu = {{ui::I_FOR_MUSIC, "Music", "", false}, {ui::I_FOR_GAMES, "Games", "", false}, {ui::I_FOR_BOTH, "Both", "", true}};
+        }
+      } else if (e.action != ui::A_NONE) printf("?/");
+      ui::render(m, 0);
+      std::vector<uint16_t> had(fb, fb + gfx::W * gfx::H);
+      ui::invalidate();
+      ui::render(m, 0);
+      if (memcmp(had.data(), fb, sizeof(fb)) != 0) printf("stale/");
     }
     printf("\n");
     return 0;
@@ -279,13 +348,14 @@ int main(int argc, char** argv) {
                         "<CurrentTrack val=\"7\"/><CurrentTrackURI val=\"" + wrapped("x-sonos-http:a&b.mp4", 1) + "\"/><CurrentTrackDuration val=\"0:03:27\"/>"
                         "<CurrentTrackMetaData val=\"" + wrapped(didl("Fast & <Loud>", "The \"Album\"", "/getaa?s=1&u=a"), 1) + "\"/>"
                         "<r:NextTrackURI val=\"x-sonos-http:next.mp4\"/><r:NextTrackMetaData val=\"" + wrapped(didl("Next", "", ""), 1) + "\"/>"
+                        "<r:EnqueuedTransportURI val=\"" + wrapped("x-rincon-cpcontainer:1004206calbum%3a12?a&b", 1) + "\"/>"
                         "<AVTransportURI val=\"x-rincon-queue:R#0\"/></InstanceID></Event>";
     std::string body = "<e:propertyset xmlns:e=\"y\"><e:property><LastChange>" + wrapped(state, 1) + "</LastChange></e:property></e:propertyset>";
     sonos::EventParser p;
     for (size_t i = 0; i < body.size(); i += 37) p.feed(body.data() + i, body.size() - i < 37 ? body.size() - i : 37);
     sonos::Event e = p.finish();
-    printf("%d|%d|%d|%s|%s|%s|%s|%s\n", e.transport, e.track.number, e.track.duration, e.track.title.c_str(), e.track.artist.c_str(),
-           e.track.album.c_str(), e.track.artPath.c_str(), e.next.artPath.c_str());
+    printf("%d|%d|%d|%s|%s|%s|%s|%s|%s\n", e.transport, e.track.number, e.track.duration, e.track.title.c_str(), e.track.artist.c_str(),
+           e.track.album.c_str(), e.track.artPath.c_str(), e.next.artPath.c_str(), e.from.c_str());
     return 0;
   }
   // How far a cover is from itself once it was kept in a quarter of the memory: the mean over all
@@ -424,6 +494,32 @@ int main(int argc, char** argv) {
     m.gamesOnly = false; m.room = "Living Room";
     m.screen = ui::ROOMS; m.rooms = {"Bedroom", "Kitchen", "Living Room", "Office", "Patio", "Studio"}; m.roomSelected = 2;
     shot(m, out + "/rooms.ppm");
+    m.rooms = {"Bedroom", "Kitchen", "Living Room", "Office", "Patio", "Studio"}; m.roomSelected = 2;
+    auto byKnob = [&]() { ui::Model p; p.screen = ui::PLAYING; ui::render(p, 0); ui::knob(p, 0, true); };       // it was opened with the knob: that shows where it is
+    m.menuTitle = "Menu"; m.menuFoot = {m.address, "Version 1.2.3"};
+    m.menu = {{ui::I_ROOM, "Room", "Living Room", false}, {ui::I_WIFI, "Wi-Fi", "Home", false}};
+    m.screen = ui::MENU;
+    byKnob();
+    shot(m, out + "/menu.ppm");
+    ui::knob(m, 9, false);
+    shot(m, out + "/menu_back.ppm");
+    m.menu = {{ui::I_ROOM, "Room", "Upstairs Guest Room and the Hall", false}, {ui::I_GAME, "Show game", "Moon Patrol Deluxe", false},
+              {ui::I_USE, "Use for", "Both", false}, {ui::I_WIFI, "Wi-Fi", "A network with quite a long name", false}};
+    byKnob();
+    shot(m, out + "/menu_full.ppm");
+    m.menuTitle = "Use for"; m.menuFoot = {"A change restarts the Tap Deck."};
+    m.menu = {{ui::I_FOR_MUSIC, "Music", "", false}, {ui::I_FOR_GAMES, "Games", "", false}, {ui::I_FOR_BOTH, "Both", "", true}};
+    byKnob();
+    shot(m, out + "/menu_use.ppm");
+    m.menuTitle = "Wi-Fi"; m.menuFoot = {"Restarts, then waits for your phone on TapDeck-Setup."};
+    m.menu = {{ui::I_NEW_WIFI, "New network", "", false}};
+    byKnob();
+    shot(m, out + "/menu_wifi.ppm");
+    m.screen = ui::ROOMS;
+    byKnob();
+    shot(m, out + "/rooms_knob.ppm");
+    m.screen = ui::SETUP; m.setupLeaves = true;
+    shot(m, out + "/setup_asked.ppm");
     m.screen = ui::WRITE; m.writeWhat = "Spotify album";
     shot(m, out + "/write.ppm");
     m.screen = ui::MESSAGE; m.messageOk = true; m.messageTag = "Done"; m.messageHead = "Card written."; m.messageLine1 = "Spotify album"; m.messageLine2 = "NTAG215  88 of 504 bytes";
@@ -439,6 +535,6 @@ int main(int argc, char** argv) {
     shot(m, out + "/message_link.ppm");
     return 0;
   }
-  fprintf(stderr, "usage: host share <link> | ndef <uri or game> | card <hex> | zap <json> | zapsend <game> | game <text> | mister <address> | whole <jpg> <n> <n> | source <uri> <didl> [name [room [icon]]] | taps | topo <file> | xml <file> | art <jpg> <ppm> [pieces] | cover <url> <size> | url <url> | ui <dir> [jpg]\n");
+  fprintf(stderr, "usage: host share <link> | ndef <uri or game> | card <hex> | zap <json> | zapsend <game> | game <text> | mister <address> | whole <jpg> <n> <n> | source <uri> <didl> [name [room [icon]]] | taps | knob <n> <steps or p> ... | topo <file> | xml <file> | art <jpg> <ppm> [pieces] | cover <url> <size> | url <url> | ui <dir> [jpg]\n");
   return 2;
 }
