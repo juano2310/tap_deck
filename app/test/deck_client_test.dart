@@ -36,7 +36,7 @@ void main() {
     );
   });
 
-  test('the volume and what the screen shows', () async {
+  test('shuffle, the volume and what the screen shows', () async {
     final List<String> sent = <String>[];
     String extra = '';
     final DeckClient client = DeckClient('tapdeck.local', client: MockClient((http.Request request) async {
@@ -47,17 +47,20 @@ void main() {
       return http.Response('{"version":"0.1.0"$extra}', 200);
     }));
 
-    DeckStatus status = await client.status(); // firmware that has neither
+    DeckStatus status = await client.status(); // firmware that has none of them
+    expect(status.shuffle, isNull);
     expect(status.volume, isNull);
     expect(status.gameInFront, isNull);
 
-    extra = ',"volume":34,"game":{"running":true,"title":"Paper Pilot","system":"SNES","front":true}';
+    extra = ',"shuffle":true,"volume":34,"game":{"running":true,"title":"Paper Pilot","system":"SNES","front":true}';
     status = await client.status();
+    expect(status.shuffle, isTrue);
     expect(status.volume, 34);
     expect(status.gameInFront, isTrue);
 
+    await client.setShuffle(on: false);
     await client.setVolume(40);
     await client.showOnScreen(game: false);
-    expect(sent, <String>['/api/volume {level: 40}', '/api/show {what: music}']);
+    expect(sent, <String>['/api/shuffle {state: off}', '/api/volume {level: 40}', '/api/show {what: music}']);
   });
 }

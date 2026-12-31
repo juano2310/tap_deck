@@ -150,6 +150,11 @@ class _DeviceScreenState extends State<DeviceScreen> {
     }
   }
 
+  Future<void> _setShuffle(DeckClient client, {required bool on}) async {
+    await _run(() => client.setShuffle(on: on));
+    await widget.controller.refreshDeck();
+  }
+
   Future<void> _setBrightness(DeckClient client, String level) async {
     await _run(() => client.setBrightness(level));
     await widget.controller.refreshDeck();
@@ -304,6 +309,16 @@ class _DeviceScreenState extends State<DeviceScreen> {
                 FoxButton(label: 'Next', onPressed: () => _run(() => client.transport('next'))),
               ]),
               const SizedBox(height: 14),
+              if (deck.shuffle != null) ...<Widget>[
+                const SectionLabel('Shuffle'),
+                FoxChoice<bool>(
+                  options: const <bool, String>{false: 'Off', true: 'On'},
+                  value: deck.shuffle!,
+                  onChanged: (bool on) => _setShuffle(client, on: on),
+                ),
+                const Hairline(),
+                const SizedBox(height: 32),
+              ],
               if (told != null) ...<Widget>[
                 SectionLabel('Volume', trailing: volume?.toString()),
                 Padding(

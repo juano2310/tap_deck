@@ -42,6 +42,7 @@ class DeckStatus {
     required this.cardLink,
     required this.writeState,
     required this.writeMessage,
+    this.shuffle,
     this.volume,
     this.brightness = '',
     this.use = '',
@@ -75,6 +76,9 @@ class DeckStatus {
   /// idle, armed, done, failed
   final String writeState;
   final String writeMessage;
+
+  /// Songs play in mixed order, and those of the next card will too. Null for firmware that cannot do it.
+  final bool? shuffle;
 
   /// The room's volume, 0 to 100, and -1 while the speaker has not said it. Null for firmware that
   /// cannot set it.
@@ -123,6 +127,7 @@ class DeckStatus {
       cardLink: (card['link'] as String?) ?? '',
       writeState: (write['state'] as String?) ?? 'idle',
       writeMessage: (write['message'] as String?) ?? '',
+      shuffle: j['shuffle'] as bool?,
       volume: (j['volume'] as num?)?.toInt(),
       brightness: (j['brightness'] as String?) ?? '',
       use: (j['use'] as String?) ?? '',
@@ -217,6 +222,9 @@ class DeckClient {
 
   /// play, pause, next or previous
   Future<void> transport(String action) => _post('/api/transport', <String, String>{'action': action});
+
+  /// Plays the songs in mixed order, or in their own. The one that plays goes on.
+  Future<void> setShuffle({required bool on}) => _post('/api/shuffle', <String, String>{'state': on ? 'on' : 'off'});
 
   /// Ends the game on the MiSTer, without saving it.
   Future<void> stopGame() => _post('/api/game', <String, String>{'action': 'stop'});

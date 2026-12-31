@@ -44,6 +44,8 @@ struct State {
   sonos::Order order = sonos::ORDER_UNKNOWN;
   songs::Skip skip;
   sonos::Track skipped;            // the song gone to; without a title while the list does not reach there
+  bool shuffle = false;            // as chosen here, or as the room plays its queue. The next card starts that way too
+  bool shuffleTurned = false;      // chosen but not sent to the speaker yet
   uint32_t loadingUntil = 0;
   // the volume knob
   bool knobOk = false;
@@ -100,6 +102,7 @@ void startGame(const std::string& script);
 void stopGame();
 void cancelWrite();
 void setBrightness(Brightness level);      // at once, and kept
+bool setShuffle(bool on);                  // False: there is no room to set it in
 bool setVolume(int level);                 // of the room's group, 0 to 100. False: there is no room to set it in
 void saveWifi(const std::string& ssid, const std::string& pass);   // stores and restarts
 void saveUse(Use use, const std::string& mister);                  // the same

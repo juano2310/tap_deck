@@ -14,7 +14,7 @@ enum Action : uint8_t { A_NONE, A_PREV, A_TOGGLE, A_NEXT, A_OPEN_ROOMS, A_PICK_R
                         A_SHOW_GAME, A_SHOW_MUSIC, A_STOP_GAME, A_OPEN_MENU, A_PICK_ITEM };
 // What a row of the menu is about. The three uses are in the order of app::Use, the four levels in that of app::Brightness.
 enum Item : uint8_t { I_ROOM, I_GAME, I_MUSIC, I_USE, I_WIFI, I_FOR_MUSIC, I_FOR_GAMES, I_FOR_BOTH, I_NEW_WIFI,
-                      I_BRIGHTNESS, I_BRIGHT_HIGH, I_BRIGHT_MEDIUM, I_BRIGHT_LOW, I_BRIGHT_NIGHT };
+                      I_BRIGHTNESS, I_BRIGHT_HIGH, I_BRIGHT_MEDIUM, I_BRIGHT_LOW, I_BRIGHT_NIGHT, I_SHUFFLE };
 
 struct Event {
   Action action = A_NONE;

@@ -276,6 +276,17 @@ bool command(const std::string& ip, const char* action) {
   return status == 200;
 }
 
+bool shuffle(const std::string& ip, bool on, bool& changed) {
+  std::string reply, mode;
+  changed = false;
+  if (soap(ip, AVT_PATH, AVT, "GetTransportSettings", INSTANCE, &reply, 2000) != 200) return false;
+  if (!text::xmlTag(reply, "PlayMode", mode)) return false;
+  const char* wanted = playMode(mode, on);
+  if (mode == wanted) return true;
+  changed = soap(ip, AVT_PATH, AVT, "SetPlayMode", std::string(INSTANCE) + "<NewPlayMode>" + wanted + "</NewPlayMode>") == 200;
+  return changed;
+}
+
 namespace {
 
 // Has the speaker note how loud each room of the group is, so that they keep those proportions.
@@ -310,7 +321,7 @@ bool groupVolume(const std::string& ip, int& volume) {
   return true;
 }
 
-PlayResult play(const Room& room, const sharelink::Item& item, int& preferred) {
+PlayResult play(const Room& room, const sharelink::Item& item, bool mixed, int& preferred) {
   const std::string& ip = room.coordinatorIp;
   int status = soap(ip, AVT_PATH, AVT, "RemoveAllTracksFromQueue", INSTANCE);
   if (status < 0) return PLAY_UNREACHABLE;
@@ -338,7 +349,7 @@ PlayResult play(const Room& room, const sharelink::Item& item, int& preferred) {
   std::string args = INSTANCE;
   args += "<CurrentURI>x-rincon-queue:" + room.coordinatorUuid + "#0</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>";
   if (soap(ip, AVT_PATH, AVT, "SetAVTransportURI", args) != 200) return PLAY_REFUSED;
-  soap(ip, AVT_PATH, AVT, "SetPlayMode", std::string(INSTANCE) + "<NewPlayMode>NORMAL</NewPlayMode>");   // album order
+  soap(ip, AVT_PATH, AVT, "SetPlayMode", std::string(INSTANCE) + "<NewPlayMode>" + playMode("NORMAL", mixed) + "</NewPlayMode>");
   soap(ip, AVT_PATH, AVT, "Seek", std::string(INSTANCE) + "<Unit>TRACK_NR</Unit><Target>1</Target>");
   return command(ip, "Play") ? PLAY_OK : PLAY_REFUSED;
 }

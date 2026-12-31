@@ -120,6 +120,7 @@ void handleStatus() {
   o += "\"memory\":{\"free\":" + String((unsigned)ESP.getFreeHeap()) + ",\"low\":" + String((unsigned)ESP.getMinFreeHeap()) +
        ",\"block\":" + String((unsigned)ESP.getMaxAllocHeap()) + "},";
   o += "\"radio\":{\"power\":" + String(radio::correction()) + ",\"calibration\":" + String(radio::calibration()) + "},";
+  o += "\"shuffle\":" + String(s.shuffle ? "true" : "false") + ",";
   o += "\"volume\":" + String(s.use == USE_GAMES ? -1 : s.roomVolume) + ",";
   o += "\"brightness\":\"" + String(levels[s.brightness]) + "\",";
   static const char* const uses[] = {"music", "games", "both"};
@@ -222,6 +223,14 @@ void handleVolume() {
   if (v < 0 || v > 100) return sendError(400, "level must be a number from 0 to 100.");
   if (used() == USE_GAMES) return sendError(409, "Music is off in the settings.");
   if (!setVolume(v)) return sendError(409, "Choose a room first.");
+  sendJson(200, "{\"ok\":true}");
+}
+
+void handleShuffle() {
+  std::string to = arg("state");
+  if (to != "on" && to != "off") return sendError(400, "state must be on or off.");
+  if (used() == USE_GAMES) return sendError(409, "Music is off in the settings.");
+  if (!setShuffle(to == "on")) return sendError(409, "Choose a room first.");
   sendJson(200, "{\"ok\":true}");
 }
 
@@ -333,6 +342,7 @@ void webBegin() {
   server.on("/api/games", HTTP_POST, handleGames);
   server.on("/api/show", HTTP_POST, handleShow);
   server.on("/api/volume", HTTP_POST, handleVolume);
+  server.on("/api/shuffle", HTTP_POST, handleShuffle);
   server.on("/api/brightness", HTTP_POST, handleBrightness);
   server.on("/api/wifi", HTTP_POST, handleWifi);
   server.on("/api/networks", HTTP_GET, handleNetworks);
