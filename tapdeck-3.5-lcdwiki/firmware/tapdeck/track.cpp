@@ -154,6 +154,13 @@ static Order playOrder(const std::string& mode) {
   return starts(mode, "SHUFFLE") ? MIXED : ORDER_UNKNOWN;
 }
 
+const char* playMode(const std::string& mode, bool mixed) {
+  const bool one = mode == "REPEAT_ONE" || mode == "SHUFFLE_REPEAT_ONE";
+  const bool round = mode == "REPEAT_ALL" || mode == "SHUFFLE";          // "SHUFFLE" alone starts over at the end
+  if (mixed) return one ? "SHUFFLE_REPEAT_ONE" : round ? "SHUFFLE" : "SHUFFLE_NOREPEAT";
+  return one ? "REPEAT_ONE" : round ? "REPEAT_ALL" : "NORMAL";
+}
+
 // One layer of escapes is taken off on the way in. What is left reads <CurrentTrack val="4"/>,
 // with any description in a value still escaped once.
 void EventParser::feed(const char* data, size_t n) {

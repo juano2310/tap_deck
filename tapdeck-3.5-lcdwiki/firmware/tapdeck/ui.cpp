@@ -409,7 +409,7 @@ void drawMenu(const Model& m, bool full) {
       s.text(fontBody, right - (wide < most ? wide : most), y + 34, r.value.c_str(), MUTED, most);
     }
     if (r.on) s.text(fontKey, W - M - 25, y + ROW_H / 2, KEY_CHECK, OK);
-    else s.text(fontKey, W - M - 20, y + ROW_H / 2, KEY_ON, MUTED);
+    else if (r.item != I_SHUFFLE) s.text(fontKey, W - M - 20, y + ROW_H / 2, KEY_ON, MUTED);      // that one leads nowhere: it changes here
     s.push();
   }
   if (changed) {

@@ -52,6 +52,10 @@ bool sourceName(const std::string& ip, Source source, std::string& name, std::st
 // stations do not have Pause among the actions it lists.
 bool command(const std::string& ip, const char* action);
 
+// Plays the queue in mixed order, or in its own. The song that plays goes on. `changed`: it was the other
+// way before. False when the speaker did not do it, as with music that is not from the queue.
+bool shuffle(const std::string& ip, bool on, bool& changed);
+
 // Turns the volume of the whole group up or down by `change` (it runs from 0 to 100) and gives what
 // it is then. `first`: the start of a new turn of the knob. The speaker then notes how loud each
 // room is, and keeps those proportions while it goes on. False when it did not do it.
@@ -63,10 +67,11 @@ bool setVolume(const std::string& ip, int volume, bool first);
 // How loud the whole group is, 0 to 100. False when it did not answer.
 bool groupVolume(const std::string& ip, int& volume);
 
-// Replaces the room's queue with the linked album (or playlist, track) and starts it.
+// Replaces the room's queue with the linked album (or playlist, track) and starts it, in mixed order
+// or from the first song on.
 // `preferred` is the account number that worked last time for this service, 0 if none;
 // on success it holds the one that worked.
 enum PlayResult { PLAY_OK = 0, PLAY_REFUSED, PLAY_UNREACHABLE };
-PlayResult play(const Room& room, const sharelink::Item& item, int& preferred);
+PlayResult play(const Room& room, const sharelink::Item& item, bool mixed, int& preferred);
 
 }  // namespace sonos

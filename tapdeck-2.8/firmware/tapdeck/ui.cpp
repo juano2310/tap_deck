@@ -16,7 +16,8 @@ const int KEYS_Y = 272;      // soft keys along the foot
 const int KEYS_H = 48;
 const int ROW_H = 56;
 const int ROWS_PER_PAGE = 4;
-const int TIGHT_ROW_H = 45;  // of a menu with five
+const int TIGHT_ROW_H = 45;  // of a menu with five, or with four and something under them
+const int LOW_ROW_H = 37;    // of a menu with six
 const int EDGE = 4;          // the white edge of the row the knob is on
 const int LABEL_H = 28;      // section label with its rule
 const int BODY_H = 23;       // one line of body text
@@ -294,9 +295,13 @@ int rowCount(const Model& m) { return (int)(m.screen == ROOMS ? m.rooms.size() :
 int entries(const Model& m) { return rowCount(m) + 1; }
 int backEntry(const Model& m) { return rowCount(m); }
 
-// Four rows fill the menu. While a game and music run at once it can have a fifth: then all are lower.
-bool tight(const Model& m) { return (int)m.menu.size() > ROWS_PER_PAGE; }
-int menuRowH(const Model& m) { return tight(m) ? TIGHT_ROW_H : ROW_H; }
+// Four rows fill the menu. With more, or with small print under four, all are lower. It has six at most:
+// while a game and music run at once.
+int menuRowH(const Model& m) {
+  const int rows = (int)m.menu.size();
+  if (rows > ROWS_PER_PAGE + 1) return LOW_ROW_H;
+  return rows > ROWS_PER_PAGE || (rows == ROWS_PER_PAGE && !m.menuFoot.empty()) ? TIGHT_ROW_H : ROW_H;
+}
 
 // Where it starts: on what is chosen now, or on the first row.
 int firstEntry(const Model& m) {
@@ -345,7 +350,7 @@ void drawRooms(const Model& m, bool full) {
   drawn.a = sig; drawn.n1 = m.roomSelected; drawn.n2 = roomPage; drawn.n3 = cursor;
 }
 
-// The menu and its pages, five rows at most. What is in them is put together in main.cpp.
+// The menu and its pages, six rows at most. What is in them is put together in main.cpp.
 void drawMenu(const Model& m, bool full) {
   std::string sig;
   for (const Row& r : m.menu) sig += r.text + "\t" + r.value + (r.on ? "*\n" : "\n");
@@ -363,12 +368,12 @@ void drawMenu(const Model& m, bool full) {
     if (r.value.empty()) {
       s.text(fontRow, M, y + h / 2 + 8, r.text.c_str(), TEXT, W - 2 * M - 32);
     } else {                          // what it is over how it is set: side by side there is no room
-      s.text(fontLabel, M, y + (tight(m) ? 15 : 20), upper(r.text.c_str()).c_str(), MUTED, 0, 1);
-      s.text(fontRow, M, y + (tight(m) ? 37 : 46), r.value.c_str(), TEXT, W - 2 * M - 32);
+      s.text(fontLabel, M, y + (h == ROW_H ? 20 : h == TIGHT_ROW_H ? 15 : 13), upper(r.text.c_str()).c_str(), MUTED, 0, 1);
+      s.text(h == LOW_ROW_H ? fontBody : fontRow, M, y + (h == ROW_H ? 46 : h == TIGHT_ROW_H ? 37 : 31), r.value.c_str(), TEXT, W - 2 * M - 32);
     }
     if (r.on) s.dot(W - M - 7, y + h / 2, 12, OK);
-    else s.text(fontArrow, W - M - textWidth(fontArrow, "\u2192"), y + h / 2 + 11, "\u2192", MUTED);
-    if (y + h < KEYS_Y - 3) s.rule(y + h - 1);       // under the last one that fits is the rule of the keys
+    else if (r.item != I_SHUFFLE) s.text(fontArrow, W - M - textWidth(fontArrow, "\u2192"), y + h / 2 + 11, "\u2192", MUTED);      // that one leads nowhere: it changes here
+    if (y + h < KEYS_Y - 8) s.rule(y + h - 1);       // under the last one that fits is the rule of the keys
     s.push();
   }
   if (changed) {
@@ -380,7 +385,7 @@ void drawMenu(const Model& m, bool full) {
       clear(y, top);
       y = top;
       for (const std::string& t : foot) y = body(y, t);
-    } else if (lines && low >= y) {   // under three rows in small print, with four there is no room for it
+    } else if (lines && low >= y) {   // under four rows in small print, with more there is no room for it
       clear(y, low);
       y = low + SMALL_H * lines;
       Strip s(0, low, W, SMALL_H * lines, BG);

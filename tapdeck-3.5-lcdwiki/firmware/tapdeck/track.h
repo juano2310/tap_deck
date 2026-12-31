@@ -39,6 +39,9 @@ int transportState(const std::string& name);
 // the music is not from it: a phone sends it, or it is a line-in.
 enum Order : uint8_t { ORDER_UNKNOWN, ONCE, ROUND, ONE, MIXED, NOT_QUEUED };
 inline bool inOrder(Order o) { return o == ONCE || o == ROUND || o == ONE; }     // the next song is the next in the queue
+// The speaker's name for playing in mixed order, or not, which leaves alone whether it repeats: that is
+// part of the same name. `mode` is how it plays now.
+const char* playMode(const std::string& mode, bool mixed);
 
 struct Event {
   int transport = -1;       // -1: not in this event

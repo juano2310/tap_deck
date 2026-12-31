@@ -61,6 +61,7 @@ check "small tall cover, whole" "$(./host whole ../../../assets/demo/cover.jpg 8
 check "taps on the game and the music" "$(./host taps | sed 's/ $//' | tr '\n' '/')" "- stop - - | music stop - music/prev toggle next menu | prev toggle next game/- toggle - menu/"
 
 check "a menu with all its rows: each can be tapped" "$(./host menu 5)" "-: 45/row 0: 45/row 1: 45/row 9: 45/row 3: 45/row 4: 43/back: 52/"
+check "a menu with all six rows" "$(./host menu 6)" "-: 45/row 0: 37/row 1: 37/row 9: 37/row 3: 37/row 4: 37/row 14: 37/-: 1/back: 52/"
 
 # The knob: pressed it opens the menu, turned it goes from row to row, pressed again it takes one.
 check "knob: turning opens nothing, a press the menu" "$(./host knob 7 3 -2 p)" "menu/"
@@ -115,6 +116,7 @@ check "three covers before, three after" "$(./host store)" "room for 7: yes, wro
 check "event from a speaker" "$(./host event)" '1|7|207|Fast & <Loud>|Some Band|The "Album"|/getaa?s=1&u=a|/getaa?s=1&u=x-sonos-http%3anext.mp4|x-rincon-cpcontainer:1004206calbum%3a12?a&b'
 order() { ./host event "$@" | tail -1; }
 check "how the queue is played" "$(for m in NORMAL REPEAT_ALL REPEAT_ONE SHUFFLE SHUFFLE_NOREPEAT; do order $m; done | tr '\n' '/')" "1 of 12/2 of 12/3 of 12/4 of 12/4 of 12/"
+check "shuffle on and off, whether it repeats or not" "$(./host modes NORMAL REPEAT_ALL REPEAT_ONE SHUFFLE_NOREPEAT SHUFFLE SHUFFLE_REPEAT_ONE)" "SHUFFLE_NOREPEAT NORMAL/SHUFFLE REPEAT_ALL/SHUFFLE_REPEAT_ONE REPEAT_ONE/SHUFFLE_NOREPEAT NORMAL/SHUFFLE REPEAT_ALL/SHUFFLE_REPEAT_ONE REPEAT_ONE/"
 check "music that is not from the queue" "$(order NORMAL x-sonos-vli:R:2,airplay:a)" "5 of 0"
 # Next and Previous: the screen goes at once, the speaker is sent once, when the taps stop.
 check "skip: one song" "$(./host skip 12 3 n 480 40 =3 500 =4)" "4 [4] shows 4"

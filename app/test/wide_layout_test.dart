@@ -268,6 +268,44 @@ void main() {
     expect(chosen('HIGH'), isFalse);
   });
 
+  testWidgets('shuffle is turned on and off with one tap, where the firmware has it', (WidgetTester tester) async {
+    bool? shuffle;
+    final AppController controller = twoCards(
+      open: (String address) => DeckClient(address, client: MockClient((http.Request request) async {
+        if (request.url.path == '/api/rooms') {
+          return http.Response('[]', 200);
+        }
+        if (request.url.path == '/api/shuffle') {
+          shuffle = request.bodyFields['state'] == 'on';
+          return http.Response('{"ok":true}', 200);
+        }
+        final String has = shuffle == null ? '' : ',"shuffle":$shuffle';
+        return http.Response('{"version":"0.1.0","ip":"192.168.1.57","room":{"name":"Kitchen"}$has}', 200);
+      })),
+    );
+    bool chosen(String label) =>
+        tester.widget<FoxLabel>(find.widgetWithText(FoxLabel, label)).color == FoxColors.text;
+    await controller.refreshDeck();
+    await show(tester, desktop, controller);
+    await tester.tap(find.text('KITCHEN'));
+    await tester.pumpAndSettle();
+    expect(find.text('SHUFFLE'), findsNothing);
+
+    shuffle = false;
+    await controller.refreshDeck();
+    await tester.pumpAndSettle();
+    expect(chosen('OFF'), isTrue);
+    await tester.ensureVisible(find.text('ON'));
+    await tester.tap(find.text('ON'));
+    await tester.pumpAndSettle();
+    expect(shuffle, isTrue);
+    expect(chosen('ON'), isTrue);
+    await tester.tap(find.text('OFF'));
+    await tester.pumpAndSettle();
+    expect(shuffle, isFalse);
+    expect(chosen('OFF'), isTrue);
+  });
+
   testWidgets('the volume follows a drag, and a tap leaves it alone', (WidgetTester tester) async {
     int volume = 30;
     int requests = 0;

@@ -125,6 +125,7 @@ void selectRoom(const std::string& uuid) {
     state.tappedLink.clear();
     state.skip.stop();
     state.roomVolume = state.volumeSet = -1;
+    state.shuffleTurned = false;             // the new room says how it plays
     state.songsRight = false;
     state.order = sonos::ORDER_UNKNOWN;
   }
@@ -190,6 +191,14 @@ void setBrightness(Brightness level) {
   }
   board::backlight(backlights[level]);
   prefs.putInt("brightness", level);
+}
+
+bool setShuffle(bool on) {
+  Guard g;
+  if (!state.wifiUp || state.roomUuid.empty() || state.use == USE_GAMES) return false;
+  state.shuffle = on;
+  state.shuffleTurned = true;
+  return true;
 }
 
 bool setVolume(int level) {
@@ -317,14 +326,16 @@ static void playLink(const std::string& link) {
     app::message(false, "Card", "Choose a room first.");
     return;
   }
-  { Guard g; state.loadingUntil = millis() + 8000; }
+  bool mixed;
+  { Guard g; state.loadingUntil = millis() + 8000; mixed = state.shuffle; }
   char key[8];
   snprintf(key, sizeof(key), "sn%d", (int)it.service);
   int preferred = app::prefs.getInt(key, 0), before = preferred;
-  sonos::PlayResult r = sonos::play(room, it, preferred);
+  sonos::PlayResult r = sonos::play(room, it, mixed, preferred);
   forgetAlbum();
   restsAt = 0;
-  LOG("[sonos] play %s %s in %s -> %d (account %d)\n", sharelink::serviceName(it.service), it.id.c_str(), room.name.c_str(), (int)r, preferred);
+  LOG("[sonos] play %s %s in %s%s -> %d (account %d)\n", sharelink::serviceName(it.service), it.id.c_str(), room.name.c_str(),
+      mixed ? ", mixed" : "", (int)r, preferred);
   if (r == sonos::PLAY_OK) {
     if (preferred != before) app::prefs.putInt(key, preferred);
     return;
@@ -428,20 +439,28 @@ static void readEvents() {
       Guard g;
       other = e.hasTrack && !t.title.empty() &&
               (t.title != state.track.title || t.number != state.track.number || t.artist != state.track.artist);
+      // Shuffle was turned on or off: the songs stand in another order now.
+      const bool reordered = e.hasQueue && (e.order == sonos::MIXED) != (state.order == sonos::MIXED);
       if (other) {
-        state.track = t;                    // from its first second on: events do not say where it is
+        // From its first second on, as events do not say where it is; or it plays on at another place in the queue.
+        const int position = reordered && t.title == state.track.title && t.artist == state.track.artist ? positionNow(now) : 0;
+        state.track = t;
+        state.track.position = position;
         state.trackAt = now;
         state.trackValid = true;
       }
       if (e.hasTrack) { state.playedFrom = e.from; albumBy = 0; }
       if (e.hasQueue) {
-        if (e.songs != state.songCount) {   // songs were put in or taken out: what is known may be wrong
+        if (e.songs != state.songCount || reordered) {       // or songs were put in or taken out: what is known may be wrong
           state.songs.clear();
           state.songsRight = false;
           heard.queueFor = -1;
           heard.changed = true;
         }
         state.songCount = e.songs;
+        // How the room plays is what the menu and the app show. Music that is not from the queue says nothing about it.
+        if (e.order != state.order && !state.shuffleTurned && (e.order == sonos::MIXED || sonos::inOrder(e.order)))
+          state.shuffle = e.order == sonos::MIXED;
         state.order = e.order;
       }
       if (e.transport >= 0) e.transport = shownAs(e.transport, state.track);
@@ -700,7 +719,7 @@ static bool coverWanted() {
       }
     }
   }
-  if (go) { Guard g; go = state.commands.empty() && !state.volumeTurn && state.volumeSet < 0 && !state.skip.due(millis()); }
+  if (go) { Guard g; go = state.commands.empty() && !state.volumeTurn && state.volumeSet < 0 && !state.shuffleTurned && !state.skip.due(millis()); }
   if (!go) coming.dropped = true;
   return go;
 }
@@ -886,6 +905,41 @@ static bool sendSkip(const std::string& speaker, bool atOnce) {
   return true;
 }
 
+// Passes on that shuffle was turned on or off. True when the speaker was asked.
+static bool sendShuffle(const std::string& speaker) {
+  bool on, changed;
+  // Next was tapped, and the speaker is not sent there yet: that place counts in the order the songs have now.
+  auto ahead = []() { return state.skip.due(millis() + songs::Skip::SETTLE); };
+  {
+    Guard g;
+    if (!state.shuffleTurned || ahead()) return false;       // sendSkip() comes first, on the next pass
+    state.shuffleTurned = false;
+    on = state.shuffle;
+  }
+  bool ok = sonos::shuffle(speaker, on, changed);
+  LOG("[sonos] shuffle %s: %s\n", on ? "on" : "off", !ok ? "refused" : changed ? "done" : "it was already");
+  if (changed) {                            // every song may have another place in the queue now
+    if (restsAt) restsAt = ANY;
+    heard.next = sonos::Track();
+    heard.queueFor = -1;
+    heard.changed = true;
+  }
+  Guard g;
+  if (changed) {
+    state.songs.clear();
+    state.songsRight = false;
+    if (state.skip.place()) {               // gone to in the old order. The speaker is at that song, so it stays on the screen
+      if (!ahead() && !state.skipped.title.empty()) { state.track = state.skipped; state.trackAt = millis(); }
+      state.skip.stop();
+    }
+  }
+  // A queue that did not do it plays on as it did, and that is what is shown. Other music has no order: the
+  // next card gets what was chosen.
+  if (!ok && !state.shuffleTurned && state.order != sonos::NOT_QUEUED)
+    state.shuffle = state.order == sonos::ORDER_UNKNOWN ? !on : state.order == sonos::MIXED;
+  return true;
+}
+
 // When the speaker last told its volume, or was given one; 0 when it should be asked. Network task only.
 static uint32_t volumeAt = 0;
 
@@ -948,7 +1002,7 @@ static void netTask(void*) {
     std::string me;
     { Guard g; up = state.wifiUp; me = state.ip; }
     if (!up) {
-      { Guard g; state.skip.stop(); state.volumeSet = -1; }       // not minutes later, when nobody thinks of it any more
+      { Guard g; state.skip.stop(); state.volumeSet = -1; state.shuffleTurned = false; }       // not minutes later, when nobody thinks of it any more
       delay(250);
       forceRooms = true;
       continue;
@@ -994,8 +1048,9 @@ static void netTask(void*) {
     }
     bool acted = !cmds.empty(), key = false;
     for (const app::Cmd& c : cmds) key = key || c.type == app::CMD_TRANSPORT;
-    if (!hasRoom) { Guard g; state.skip.stop(); state.volumeSet = -1; }
-    else if (sendSkip(room.coordinatorIp, key)) acted = true;           // first: Play and Pause are for the song on the screen
+    { Guard g; key = key || state.shuffleTurned; }
+    if (!hasRoom) { Guard g; state.skip.stop(); state.volumeSet = -1; state.shuffleTurned = false; }
+    else if (sendSkip(room.coordinatorIp, key)) acted = true;           // first: Play, Pause and shuffle are for the song on the screen
     for (const app::Cmd& c : cmds) {
       if (c.type == app::CMD_REFRESH_ROOMS) forceRooms = true;
       else if (c.type == app::CMD_PLAY_CARD && hasRoom) playCard(room, me, c.arg);
@@ -1013,6 +1068,7 @@ static void netTask(void*) {
     }
 
     if (hasRoom) {
+      if (sendShuffle(room.coordinatorIp)) acted = true;
       sendVolume(room.coordinatorIp);
       if (!failures) readVolume(room.coordinatorIp);
     }
@@ -1313,6 +1369,9 @@ static void buildMenu(ui::Model& m, const app::State& s) {
   } else {
     m.menuTitle = "Menu";
     if (!m.gamesOnly) m.menu.push_back({ui::I_ROOM, "Room", s.roomName.empty() ? "Choose" : s.roomName, false});
+    // Not while a line-in or a station plays: there is no order in those.
+    if (!s.roomUuid.empty() && !m.gamesOnly && !(s.trackValid && s.track.source != sonos::QUEUE))
+      m.menu.push_back({ui::I_SHUFFLE, "Shuffle", s.shuffle ? "On" : "Off", false});
     if (m.otherRuns && s.gameFront) m.menu.push_back({ui::I_MUSIC, "Show music", s.track.title, false});
     else if (m.otherRuns) m.menu.push_back({ui::I_GAME, "Show game", s.gameTitle, false});
     m.menu.push_back({ui::I_BRIGHTNESS, "Brightness", levels[s.brightness], false});
@@ -1417,6 +1476,12 @@ static void choose(ui::Item item) {
     case ui::I_BRIGHTNESS: openPage(Page::BRIGHTNESS); break;
     case ui::I_USE: openPage(Page::USE_FOR); break;
     case ui::I_WIFI: openPage(Page::WIFI); break;
+    case ui::I_SHUFFLE: {                     // the menu stays open and shows it
+      bool on;
+      { Guard g; on = !state.shuffle; }
+      app::setShuffle(on);
+      break;
+    }
     case ui::I_GAME:
     case ui::I_MUSIC: {
       page = Page::NONE;

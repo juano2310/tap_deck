@@ -71,8 +71,8 @@ A page from an `https` address may not connect to the MiSTer, so the published s
 card's text: `@SNES/Title`. That works in the app too.
 
 The device screen has what the Tap Deck is for (music, games or both), the MiSTer's address, and Stop for the game
-that runs. While a game and music run at once, it also chooses which of them the Tap Deck shows. The volume of the
-room and the brightness of the Tap Deck's screen are there too.
+that runs. While a game and music run at once, it also chooses which of them the Tap Deck shows. Shuffle, the
+volume of the room and the brightness of the Tap Deck's screen are there too.
 
 ## Where the album details come from
 

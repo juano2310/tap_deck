@@ -107,6 +107,7 @@ the cover of the song that plays, then the rows. While a game runs as well, that
 | Row | What it does |
 |---|---|
 | Room | Shows the list of rooms: the music cards play there from then on |
+| Shuffle | On or Off, changed with one tap or press. The song that plays goes on, and those after it come in mixed order. It stays on for the next cards until it is turned off. Not there while a line-in, the TV or a radio station plays |
 | Show game, Show music | Brings the other one to the front. Only there while a game and music run at once |
 | Brightness | How bright the screen is: High (as it comes), Medium, Low or Night. It changes at once, and the page stays open to try another |
 | Use for | Music, games or both. Only there once the [MiSTer's address](../README.md#games-on-a-mister) is saved. A change restarts the Tap Deck |
@@ -118,6 +119,9 @@ menu closes by itself. Play and pause are on the screen.
 The brightness can also be changed on http://tapdeck.local and in the app, under Device. For other programs:
 `POST /api/brightness` with `level` (`high`, `medium`, `low` or `night`); `GET /api/status` has `brightness`. How much
 light each level gives is `BACKLIGHT_PERCENTS` in `config.h`.
+
+Shuffle is the room's own, the same as in the Sonos app: turned on or off there, it changes here too. It is also in the
+Tap Deck app, under Device. For other programs: `POST /api/shuffle` with `state` (`on` or `off`); `GET /api/status` has `shuffle`.
 
 The volume is in the app too, under Device, with or without a knob. For other programs: `POST /api/volume` with `level`
 (0 to 100) sets it for the room and the rooms grouped with it; `GET /api/status` has `volume`, which is -1 while the

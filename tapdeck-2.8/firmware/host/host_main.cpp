@@ -267,7 +267,8 @@ int main(int argc, char** argv) {
   // row that goes away leaves something behind.
   if (cmd == "menu" && argc > 2) {
     const std::vector<ui::Row> all = {{ui::I_ROOM, "Room", "Room 2", false}, {ui::I_GAME, "Show game", "A Game", false},
-                                      {ui::I_BRIGHTNESS, "Brightness", "High", false}, {ui::I_USE, "Use for", "Both", false}, {ui::I_WIFI, "Wi-Fi", "Home", false}};
+                                      {ui::I_BRIGHTNESS, "Brightness", "High", false}, {ui::I_USE, "Use for", "Both", false}, {ui::I_WIFI, "Wi-Fi", "Home", false},
+                                      {ui::I_SHUFFLE, "Shuffle", "On", false}};
     ui::Model m;
     m.screen = ui::MENU;
     m.menuTitle = "Menu";
@@ -299,7 +300,7 @@ int main(int argc, char** argv) {
   // "stale" when the screen is not what it would be if all of it was drawn anew.
   if (cmd == "knob" && argc > 2) {
     static const char* const items[] = {"room", "game", "music", "use", "wifi", "for music", "for games", "for both", "new wifi",
-                                        "brightness", "high", "medium", "low", "night"};
+                                        "brightness", "high", "medium", "low", "night", "shuffle"};
     ui::Model m;
     m.screen = ui::PLAYING;
     m.menuTitle = "Menu";
@@ -395,6 +396,12 @@ int main(int argc, char** argv) {
     printf("%d|%d|%d|%s|%s|%s|%s|%s|%s\n", e.transport, e.track.number, e.track.duration, e.track.title.c_str(), e.track.artist.c_str(),
            e.track.album.c_str(), e.track.artPath.c_str(), e.next.artPath.c_str(), e.from.c_str());
     if (argc > 2) printf("%d of %d\n", (int)e.order, e.songs);
+    return 0;
+  }
+  // What the speaker is told when shuffle is turned on and off, for each way it may play.
+  if (cmd == "modes") {
+    for (int i = 2; i < argc; i++) printf("%s %s/", sonos::playMode(argv[i], true), sonos::playMode(argv[i], false));
+    printf("\n");
     return 0;
   }
   // Next and Previous. Steps: n and p for a tap, a number for as many ms to wait, =N when the speaker says
@@ -587,13 +594,16 @@ int main(int argc, char** argv) {
     m.rooms = {"Bedroom", "Kitchen", "Living Room", "Office", "Patio", "Studio"}; m.roomSelected = 2;
     auto byKnob = [&]() { ui::Model p; p.screen = ui::PLAYING; ui::render(p, 0); ui::knob(p, 0, true); };       // it was opened with the knob: that shows where it is
     m.menuTitle = "Menu"; m.menuFoot = {m.address, "Version 1.2.3"};
-    m.menu = {{ui::I_ROOM, "Room", "Living Room", false}, {ui::I_BRIGHTNESS, "Brightness", "High", false}, {ui::I_WIFI, "Wi-Fi", "Home", false}};
+    m.menu = {{ui::I_ROOM, "Room", "Living Room", false}, {ui::I_SHUFFLE, "Shuffle", "Off", false}, {ui::I_BRIGHTNESS, "Brightness", "High", false}, {ui::I_WIFI, "Wi-Fi", "Home", false}};
     m.screen = ui::MENU;
     byKnob();
     shot(m, out + "/menu.ppm");
+    ui::knob(m, 1, false);
+    m.menu[1].value = "On";
+    shot(m, out + "/menu_shuffle.ppm");
     ui::knob(m, 9, false);
     shot(m, out + "/menu_back.ppm");
-    m.menu = {{ui::I_ROOM, "Room", "Upstairs Guest Room and the Hall", false}, {ui::I_GAME, "Show game", "Moon Patrol Deluxe", false},
+    m.menu = {{ui::I_ROOM, "Room", "Upstairs Guest Room and the Hall", false}, {ui::I_SHUFFLE, "Shuffle", "On", false}, {ui::I_GAME, "Show game", "Moon Patrol Deluxe", false},
               {ui::I_BRIGHTNESS, "Brightness", "Medium", false}, {ui::I_USE, "Use for", "Both", false}, {ui::I_WIFI, "Wi-Fi", "A network with quite a long name", false}};
     byKnob();
     shot(m, out + "/menu_full.ppm");
@@ -629,6 +639,6 @@ int main(int argc, char** argv) {
     shot(m, out + "/message_link.ppm");
     return 0;
   }
-  fprintf(stderr, "usage: host share <link> | ndef <uri or game> | card <hex> | zap <json> | zapsend <game> | game <text> | mister <address> | whole <jpg> <n> <n> | source <uri> <didl> [name [room [icon]]] | taps | menu <n> | knob <n> <steps or p> ... | topo <file> | xml <file> | art <jpg> <ppm> [pieces] | cover <url> <size> | url <url> | ui <dir> [jpg]\n");
+  fprintf(stderr, "usage: host share <link> | ndef <uri or game> | card <hex> | zap <json> | zapsend <game> | game <text> | mister <address> | whole <jpg> <n> <n> | source <uri> <didl> [name [room [icon]]] | taps | menu <n> | modes <mode> ... | knob <n> <steps or p> ... | topo <file> | xml <file> | art <jpg> <ppm> [pieces] | cover <url> <size> | url <url> | ui <dir> [jpg]\n");
   return 2;
 }
