@@ -74,6 +74,17 @@ The device screen has what the Tap Deck is for (music, games or both), the MiSTe
 that runs. While a game and music run at once, it also chooses which of them the Tap Deck shows. Shuffle, the
 volume of the room and the brightness of the Tap Deck's screen are there too.
 
+## Firmware updates
+
+When a Tap Deck answers over Wi-Fi, the app looks for a newer release, and again every six hours while it stays open.
+If there is one, the first screen says so, and Update there installs it. A device with a build from source
+(`0.0.0-dev`) is not reminded, but the Device and Bluetooth screens offer it the release.
+
+Those two screens also install a file ("From a file"): `tapdeck-<board>-app.bin` from a
+[release](https://github.com/juano2310/tap_deck/releases), an older one too, or `tapdeck.ino.bin` from a build. The app
+reads the board and the version from the file (`lib/services/firmware_image.dart`), refuses one that does not fit, and
+asks before it installs it.
+
 ## Where the album details come from
 
 Under New card, choose where the card plays from, then type a name or paste a share link.

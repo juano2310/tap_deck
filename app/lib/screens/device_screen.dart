@@ -13,9 +13,12 @@ import 'bluetooth_screen.dart';
 
 /// The device: where it is, what it is playing and how loud, which room it plays in, its firmware and its Wi-Fi.
 class DeviceScreen extends StatefulWidget {
-  const DeviceScreen({super.key, required this.controller});
+  const DeviceScreen({super.key, required this.controller, this.update = false});
 
   final AppController controller;
+
+  /// Opened to update the firmware: that is at the top then, and starts by itself.
+  final bool update;
 
   @override
   State<DeviceScreen> createState() => _DeviceScreenState();
@@ -42,6 +45,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
   String? _error;
   String? _note;
   bool _updating = false;
+  late bool _startUpdate = widget.update;
 
   // The firmware section keeps its place in an update when the screen changes between one
   // column and two. A new version gets a new key, which starts the section afresh.
@@ -242,15 +246,19 @@ class _DeviceScreenState extends State<DeviceScreen> {
             _value('Card reader', deck.readerFound ? 'Found' : 'Not answering'),
             _value('Speakers', deck.speakersFound ? 'Found' : 'None found yet'),
             const SizedBox(height: 32),
-            FirmwareSection(
-              key: _firmware,
-              board: deck.board,
-              version: deck.version,
-              install: (Uint8List image, void Function(double done) onProgress) => client.update(image, onProgress),
-              onBusy: _setUpdating,
-              onInstalled: () {},
-            ),
           ]);
+          final Widget firmware = FirmwareSection(
+            key: _firmware,
+            board: deck.board,
+            version: deck.version,
+            feed: widget.controller.feed,
+            install: (Uint8List image, void Function(double done) onProgress) => client.update(image, onProgress),
+            onBusy: _setUpdating,
+            onInstalled: () {},
+            startNow: _startUpdate,
+          );
+          _startUpdate = false; // once: not again when the device comes back
+          lead.insert(widget.update ? 1 : lead.length, firmware);
 
           if (!deck.gameRunning) {
             _sure = false;

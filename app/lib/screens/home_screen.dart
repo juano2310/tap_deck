@@ -113,6 +113,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _openDevice() => _open('device', DeviceScreen(controller: widget.controller));
 
+  void _update() => _open('update', DeviceScreen(controller: widget.controller, update: true));
+
   Widget _list({required bool wide}) {
     final Route<dynamic>? first = _first;
     return CardList(
@@ -123,6 +125,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onCard: _openCard,
       onNew: _openNew,
       onDevice: _openDevice,
+      onUpdate: _update,
     );
   }
 
@@ -236,6 +239,7 @@ class CardList extends StatelessWidget {
     required this.onCard,
     required this.onNew,
     required this.onDevice,
+    required this.onUpdate,
     this.open,
   });
 
@@ -243,6 +247,7 @@ class CardList extends StatelessWidget {
   final ValueChanged<Album> onCard;
   final VoidCallback onNew;
   final VoidCallback onDevice;
+  final VoidCallback onUpdate;
 
   /// The link of the card that is open beside the list, null when none is.
   final String? open;
@@ -253,6 +258,7 @@ class CardList extends StatelessWidget {
       listenable: controller,
       builder: (BuildContext context, Widget? child) {
         final DeckStatus? deck = controller.deck;
+        final String? fresh = controller.newFirmware;
         // A device for games only has no room.
         final bool games = deck != null && deck.use == 'games';
         final String tag = deck == null
@@ -268,6 +274,29 @@ class CardList extends StatelessWidget {
 
         final List<Widget> rows = <Widget>[
           const Headline('Cards.'),
+          if (fresh != null) ...<Widget>[
+            const Hairline(),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: FoxSpace.page, vertical: FoxSpace.rowV),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        const Text('New firmware', style: FoxText.row),
+                        const SizedBox(height: 4),
+                        FoxLabel('Version $fresh'),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  FoxButton(label: 'Update', onPressed: onUpdate),
+                ],
+              ),
+            ),
+            if (!controller.mixed) ...const <Widget>[Hairline(), SizedBox(height: 32)],
+          ],
           if (controller.mixed) ...<Widget>[
             const Hairline(),
             FoxChoice<CardFilter>(

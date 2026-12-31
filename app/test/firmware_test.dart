@@ -6,12 +6,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:tap_deck/app.dart';
+import 'package:tap_deck/app_controller.dart';
 import 'package:tap_deck/screens/bluetooth_screen.dart';
 import 'package:tap_deck/services/deck_ble.dart';
 import 'package:tap_deck/services/deck_client.dart';
 import 'package:tap_deck/services/deck_radio.dart';
 import 'package:tap_deck/services/firmware_feed.dart';
+import 'package:tap_deck/services/firmware_image.dart';
 import 'package:tap_deck/theme/fox_theme.dart';
+import 'package:tap_deck/widgets/firmware_section.dart';
 
 import 'deck_ble_test.dart' show FakeDeck, image;
 
@@ -57,6 +61,24 @@ FirmwareFeed feedWith(Uint8List file, {String? sum}) => FirmwareFeed(
         return http.Response.bytes(file, 200);
       }),
     );
+
+/// A file with the marks a real one has; [usb] puts the start of the USB file before it.
+Uint8List firmware({String board = '2.8', String version = '0.2.5', bool usb = false}) {
+  final BytesBuilder file = BytesBuilder();
+  if (usb) {
+    file.add(Uint8List(0x1000)..[0] = 0xE9);
+  }
+  final Uint8List head = Uint8List(64)..[0] = 0xE9;
+  ByteData.sublistView(head).setUint32(32, 0xABCD5432, Endian.little);
+  file
+    ..add(head)
+    ..add(latin1.encode('\u0000TAPDECK-BOARD=$board;\u0000\nTap Deck $version\n\u0000'))
+    ..add(image(2000));
+  return file.toBytes();
+}
+
+Matcher refuses(String reason) =>
+    throwsA(isA<DeckException>().having((DeckException e) => e.message, 'message', contains(reason)));
 
 void main() {
   test('versions are compared as numbers', () {
@@ -113,5 +135,105 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pumpAndSettle();
     expect(find.text('caf\u00E9'), findsOneWidget);
+  });
+
+  test('a firmware file says what it is', () {
+    final FirmwareImage good = FirmwareImage.parse(firmware(board: '3.5-waveshare', version: '0.0.0-dev'));
+    expect(good.board, '3.5-waveshare');
+    expect(good.version, '0.0.0-dev');
+    expect(() => FirmwareImage.parse(firmware(usb: true)), refuses('-app.bin'));
+    expect(() => FirmwareImage.parse(image(5000)), refuses('not a Tap Deck firmware'));
+    expect(() => FirmwareImage.parse(Uint8List(0)), refuses('not a Tap Deck firmware'));
+  });
+
+  testWidgets('a file is installed after a question, and only when it fits', (WidgetTester tester) async {
+    Uint8List? chosen;
+    final List<Uint8List> sent = <Uint8List>[];
+    final List<bool> busy = <bool>[];
+    await tester.pumpWidget(MaterialApp(
+      theme: buildFoxTheme(),
+      home: Scaffold(
+        body: ListView(children: <Widget>[
+          FirmwareSection(
+            board: '2.8',
+            version: '0.2.1',
+            feed: feedWith(image(5000)),
+            pick: () async => chosen,
+            install: (Uint8List file, void Function(double done) onProgress) async => sent.add(file),
+            onBusy: busy.add,
+            onInstalled: () {},
+          ),
+        ]),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('This is the latest version.'), findsOneWidget);
+
+    // None chosen, one for another board, and one that is not wanted after all.
+    await tester.tap(find.text('FROM A FILE'));
+    await tester.pumpAndSettle();
+    chosen = firmware(board: '3.5-waveshare');
+    await tester.tap(find.text('FROM A FILE'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('for the 3.5-waveshare board'), findsOneWidget);
+    chosen = firmware();
+    await tester.tap(find.text('FROM A FILE'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('It is version 0.2.5.'), findsOneWidget);
+    await tester.tap(find.text('CANCEL'));
+    await tester.pumpAndSettle();
+    expect(sent, isEmpty);
+    expect(busy.last, isFalse);
+
+    await tester.tap(find.text('FROM A FILE'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('INSTALL'));
+    await tester.pumpAndSettle();
+    expect(sent.single, chosen);
+    expect(busy.last, isFalse);
+    expect(find.textContaining('Updated.'), findsOneWidget);
+  });
+
+  testWidgets('the first screen offers new firmware and one tap installs it', (WidgetTester tester) async {
+    String version = '0.0.0-dev';
+    int updates = 0;
+    final Uint8List file = image(5000);
+    final AppController controller = AppController(
+      feed: feedWith(file),
+      open: (String address) => DeckClient(address, client: MockClient((http.Request request) async {
+        if (request.url.path == '/api/rooms') {
+          return http.Response('[]', 200);
+        }
+        if (request.url.path == '/api/update') {
+          updates++;
+          expect(request.bodyBytes, file);
+          version = '0.2.1';
+          return http.Response('{"ok":true}', 200);
+        }
+        return http.Response(
+          '{"version":"$version","board":"2.8","ip":"192.168.1.57","room":{"name":"Kitchen"}}',
+          200,
+        );
+      })),
+    );
+    tester.view.physicalSize = const Size(400, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await controller.refreshDeck();
+    await tester.pumpWidget(TapDeckApp(controller: controller));
+    await tester.pumpAndSettle();
+    expect(find.text('New firmware'), findsNothing); // a build from source is not reminded
+
+    version = '0.2.0';
+    await controller.refreshDeck();
+    await tester.pumpAndSettle();
+    expect(find.text('New firmware'), findsOneWidget);
+    expect(find.text('VERSION 0.2.1'), findsOneWidget);
+
+    await tester.tap(find.text('UPDATE'));
+    await tester.pumpAndSettle();
+    expect(updates, 1);
+    expect(find.text('This is the latest version.'), findsOneWidget);
+    expect(controller.newFirmware, isNull);
   });
 }
