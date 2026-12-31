@@ -252,7 +252,7 @@ def encode():
     print("site/img: %d files, %.1f MB" % (sum(len(fs) for _, _, fs in os.walk(OUT)), total / 1e6))
 
 
-def knob():
+def knob_shot():
     """the device with the volume knob, while it is turned: the firmware's own volume screen, and the demo album"""
     import site_render
     demo = os.path.join(ROOT, "assets", "demo")
@@ -266,6 +266,10 @@ def knob():
     f = (C.BODY_W / 2 + 8, C.BODY_D / 2 - 6, C.Z_TOP / 2 - 2)
     s.render(work("render", "knob.png"), dict(pos=(f[0] + 330, f[1] - 370, f[2] + 190), focal=f, angle=21),
              [s.screen(Image.open(path))] + s.card(Image.open(os.path.join(demo, "card_front.png"))), size=(2240, 1260), zoom=1.18, key=1.0, fill=1.1)
+
+
+def knob():
+    knob_shot()
     save(Image.open(work("render", "knob.png")).convert("RGB"), "case-knob", (960, 1600), quality=62)
 
 
