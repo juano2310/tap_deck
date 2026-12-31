@@ -6,16 +6,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'model/album.dart';
 import 'services/deck_client.dart';
+import 'services/firmware_feed.dart';
 
 /// Which of the saved cards the list shows.
 enum CardFilter { all, music, games }
 
 /// The saved cards and the link to the device. Screens listen to it.
 class AppController extends ChangeNotifier {
-  /// [open] makes the link to an address; tests bring their own.
-  AppController({DeckClient Function(String address)? open}) : _open = open ?? DeckClient.new;
+  /// [open] makes the link to an address, [feed] knows the newest firmware; tests bring their own.
+  AppController({DeckClient Function(String address)? open, FirmwareFeed? feed})
+      : _open = open ?? DeckClient.new,
+        feed = feed ?? FirmwareFeed();
 
   final DeckClient Function(String address) _open;
+  final FirmwareFeed feed;
 
   static const String _cardsKey = 'cards';
   static const String _hostKey = 'deckHost';
@@ -69,6 +73,44 @@ class AppController extends ChangeNotifier {
 
   /// Why the device could not be reached, null while it answers.
   String? deckError;
+
+  FirmwareRelease? _release;
+  bool _looking = false;
+  DateTime? _lookAgain;
+
+  /// The version the device can be updated to, null when it has the newest or that is not known. A build from
+  /// source is left alone: who made it does not want to be reminded of the release. The device screen offers it.
+  String? get newFirmware {
+    final FirmwareRelease? release = _release;
+    final DeckStatus? now = deck;
+    if (release == null || now == null || !release.files.containsKey(now.board)) {
+      return null;
+    }
+    return FirmwareFeed.isRelease(now.version) && FirmwareFeed.isNewer(release.version, now.version)
+        ? release.version
+        : null;
+  }
+
+  /// Looks for newer firmware when a device answers, and now and then while the app stays open.
+  Future<void> _lookForFirmware(DeckStatus now) async {
+    final DateTime? due = _lookAgain;
+    if (_looking || now.board.isEmpty || now.setupMode || !FirmwareFeed.isRelease(now.version)) {
+      return;
+    }
+    if (due != null && DateTime.now().isBefore(due)) {
+      return;
+    }
+    _looking = true;
+    Duration pause = const Duration(hours: 6);
+    try {
+      _release = await feed.latest();
+      notifyListeners();
+    } on DeckException catch (_) {
+      pause = const Duration(minutes: 10); // no internet, for example
+    }
+    _lookAgain = DateTime.now().add(pause);
+    _looking = false;
+  }
 
   Timer? _timer;
   bool _paused = false;
@@ -204,6 +246,10 @@ class AppController extends ChangeNotifier {
       return; // an answer from before the update started
     }
     notifyListeners();
+    final DeckStatus? now = deck;
+    if (now != null) {
+      unawaited(_lookForFirmware(now));
+    }
   }
 
   @override

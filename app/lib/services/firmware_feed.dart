@@ -82,6 +82,9 @@ class FirmwareFeed {
     return image;
   }
 
+  /// Whether [version] is one of a release. A build from source has a suffix, like 0.0.0-dev.
+  static bool isRelease(String version) => RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version.trim());
+
   /// Whether [offered] should be offered to a device that runs [installed]. A build that is
   /// not a release (it has a suffix) is always offered the release.
   static bool isNewer(String offered, String installed) {
