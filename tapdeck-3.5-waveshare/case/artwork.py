@@ -1,8 +1,9 @@
 """UV artwork for the face plate, in the form that printed on the Fox One case.
 
-The face has three things on it: a label over the screen, the name under it, and the card zone:
-corner marks round the place the card rests, and the logo's tap sign (a ring with waves on both
-sides) where the reader is behind the plate. The logo is drawn by assets/logo/logo.py.
+The face has three things on it: a label over the screen, the name under it with the maker's logo below,
+and the card zone: corner marks round the place the card rests, and the logo's tap sign (a ring with waves
+on both sides) where the reader is behind the plate. The tap sign is drawn by assets/logo/logo.py, the
+Risso Design logo by assets/logo/risso.py.
 
     python artwork.py            # writes out/uv/ and the textures the renders use
 
@@ -21,6 +22,7 @@ import base64, io, math, os, sys
 import numpy as np
 from PIL import Image
 from fontTools.ttLib import TTFont
+from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 
@@ -29,6 +31,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "..", "assets", "logo"))
 import case as C
 import logo as L
+import risso as R
 
 FONTS = os.path.join(HERE, "..", "..", "assets", "fonts")
 W, H = C.PLATE_W, C.PLATE_H
@@ -40,8 +43,10 @@ INKS = {"dark": dict(text="#F2F1EC", muted="#8E8D86"),      # on a black plate
 # Sizes, mm. Type sizes are the font size; capitals come out about 0.73 of that tall.
 LABEL_EM, LABEL_TRACK = 4.2, 0.4       # the two labels: capitals 3.1 mm (they were 1.7)
 NAME_EM, NAME_TRACK = 5.6, 1.1         # the name: capitals 4.1 mm (they were 2.2)
+NAME_FONT, MARK_PEN = "Inter-Regular.otf", 0.063       # the pen of the mark before the name, of the font size: 0.35 mm
 LABEL_RISE = 6.0                       # label baseline above the top edge of the screen and card
 NAME_DROP = 10.6                       # name baseline below the bottom edge of the screen
+RISSO_DROP, RISSO_W = 3.4, 28.4         # the Risso Design logo: how far under the name's baseline it starts, and its words' width
 LINE = 0.3                             # every line (0.25 was the thinnest that printed on the Fox One case)
 BRACKET_OUT = 1.6                      # corner marks sit this far outside the card, so they frame a resting card
 BRACKET_ARM = 7.0
@@ -75,6 +80,14 @@ def text_path(name, text, em_mm, x, y, track_mm=0.0):
             d.append(c)
         x += gs[g].width * s + track_mm
     return " ".join(d), x
+
+
+def bearing(name, ch, em_mm):
+    """the empty space left of a letter, inside its own width"""
+    _, gs, cmap, upm = font(name)
+    g, pen = cmap[ord(ch)], BoundsPen(gs)
+    gs[g].draw(pen)
+    return pen.bounds[0] * em_mm / upm
 
 
 # ---- shapes: everything is a filled path, so the same list draws every file
@@ -145,29 +158,38 @@ def build():
         add(circle(cx, cy, r) + " " + circle(cx, cy, r - t), ink, (cx - r, cy - r, cx + r, cy + r), what, line=t, hollow=True)
 
     top = H - C.CARD_V1                                   # y of the top edge of the screen and of a resting card
-    mono, bold = "JetBrainsMono-Medium.ttf", "Inter-Bold.otf"
+    mono = "JetBrainsMono-Medium.ttf"
 
     # ---- the two labels and the name
     label_y = min(top, H - C.AA_V1) - LABEL_RISE           # both labels on one line, above the taller of the two
     for words, x0, limit in (("NOW PLAYING", C.AA_U0, C.AA_U0 + C.AA_W), ("PLACE A CARD", C.CARD_U0, C.CARD_U0 + C.CARD_W)):
         x = text(mono, words, LABEL_EM, x0, label_y, LABEL_TRACK, "text", "label " + words)
         assert x <= limit + 0.01, "%s is %.1f mm too wide for its zone" % (words, x - limit)
-    # the name, with the logo's mark before it: as tall as the capitals, standing on their line.
+    # the name, with the logo's mark before it: as tall as the capitals, standing on their line, and drawn with
+    # a finer pen than theirs: at that size its lines are close together, and as wide as theirs they look bold.
     # Where mark and name together are wider than the screen above them, both are made a little smaller.
-    mark_w, mark_h = L.mark_box(small=True)
     def lockup(em):
-        cap = 0.73 * em
-        _, x1 = text_path(bold, "TAP DECK", em, 0, 0, NAME_TRACK * em / NAME_EM)
-        return cap, cap * mark_w / mark_h, 0.42 * em, x1 - NAME_TRACK * em / NAME_EM
+        cap, pen = 0.73 * em, MARK_PEN * em
+        _, x1 = text_path(NAME_FONT, "TAP DECK", em, 0, 0, NAME_TRACK * em / NAME_EM)
+        return cap, pen, L.width_for(cap, pen, small=True), 0.42 * em, x1 - NAME_TRACK * em / NAME_EM
     em = NAME_EM
-    while sum(lockup(em)[1:]) > C.AA_W:
+    while sum(lockup(em)[2:]) > C.AA_W:
         em -= 0.02
-    cap, mw, gap, _ = lockup(em)
+    cap, pen, mw, gap, _ = lockup(em)
     base = H - C.AA_V0 + NAME_DROP
-    pen = L.sign_size(mw, small=True)[1]
-    add(L.sign_path(C.AA_U0 + mw / 2, base - cap / 2, mw, small=True), "text", (C.AA_U0, base - cap, C.AA_U0 + mw, base), "mark before the name", line=pen, hollow=True)
-    x = text(bold, "TAP DECK", em, C.AA_U0 + mw + gap, base, NAME_TRACK * em / NAME_EM, "text", "name")
+    add(L.sign_path(C.AA_U0 + mw / 2, base - cap / 2, mw, pen, small=True), "text", (C.AA_U0, base - cap, C.AA_U0 + mw, base), "mark before the name", line=pen, hollow=True)
+    x = text(NAME_FONT, "TAP DECK", em, C.AA_U0 + mw + gap, base, NAME_TRACK * em / NAME_EM, "text", "name")
     assert x <= C.AA_U0 + C.AA_W + 0.01, "the name is too wide"
+    # the maker under it, smaller: the chip mark as tall as the tap sign and centred under it, and RISSO DESIGN
+    # from the edge of the T
+    y, size, width = base + RISSO_DROP, cap, RISSO_W * em / NAME_EM
+    x = C.AA_U0 + (mw - size) / 2
+    d, thin = R.mark_path(x, y, size)
+    add(d, "text", (x, y, x + size, y + size), "maker's mark", line=thin, hollow=True)
+    x = C.AA_U0 + mw + gap + bearing(NAME_FONT, "T", em)
+    cap, thin = R.word_size(width)
+    foot = y + (size + cap) / 2
+    add(R.word_path(x, foot, width), "text", (x, foot - cap, x + width, foot), "maker's name", cap=cap, line=thin)
 
     # ---- the card zone, like the NFC area on the Fox One case
     cx0, cx1 = C.CARD_U0, C.CARD_U0 + C.CARD_W
@@ -244,10 +266,10 @@ def page_svg(img):
 def text_boxes(margin=1.2):
     """Areas of the plate that carry artwork, for the renders: (x0, x1, y0, y1) from the plate's top left."""
     items = build()
-    groups = {"label NOW": [], "label PLACE": [], "name": [], "zone": []}
+    groups = {"label NOW": [], "label PLACE": [], "name": [], "maker": [], "zone": []}
     for it in items:
         w = it["what"]
-        key = ("label NOW" if w.startswith("label NOW") else "label PLACE" if w.startswith("label PLACE") else "name" if w.startswith("name") else "zone")
+        key = ("label NOW" if w.startswith("label NOW") else "label PLACE" if w.startswith("label PLACE") else "name" if w.startswith(("name", "mark before")) else "maker" if w.startswith("maker") else "zone")
         groups[key].append(it["box"])
     return [(min(b[0] for b in bs) - margin, max(b[2] for b in bs) + margin, min(b[1] for b in bs) - margin, max(b[3] for b in bs) + margin) for bs in groups.values()]
 

@@ -48,6 +48,12 @@ def sign_size(width, pen=None, small=False):
     return 2 * waves[-1] * math.sin(math.radians(SWEEP)) + pen, pen, min(gaps) - pen
 
 
+def width_for(height, pen, small=False):
+    """how wide the tap sign is that is `height` tall when drawn with `pen`"""
+    flat = sign_size(1.0, 0.0, small)[0]                   # without the pen's width, it scales
+    return (height - pen) / flat + pen
+
+
 def sign_path(cx, cy, width, pen=None, small=False):
     """The tap sign alone, centred on (cx, cy). Fill it with fill-rule evenodd, for the ring's hole."""
     ring, waves, pen = _scaled(width, pen, small)

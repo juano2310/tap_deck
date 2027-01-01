@@ -24,7 +24,7 @@ SPECS = [  # name, file, pixel size, characters
     ("fontMeta", "Inter-Medium.otf", 14, EXT),
     ("fontRow", "Inter-Medium.otf", 24, EXT),
     ("fontBody", "Inter-Medium.otf", 18, EXT),
-    ("fontWordmark", "Inter-Bold.otf", 16, ASCII),
+    ("fontWordmark", "Inter-Medium.otf", 16, ASCII),
     ("fontLabel", "JetBrainsMono-Bold.ttf", 14, EXT),
     ("fontMono", "JetBrainsMono-Medium.ttf", 18, ASCII),
     ("fontSmall", "JetBrainsMono-Medium.ttf", 12, ASCII),
@@ -81,10 +81,13 @@ def bake(name, file, px, chars):
         import logo
         face.load_char("H", freetype.FT_LOAD_RENDER | freetype.FT_LOAD_TARGET_LIGHT)
         h = face.glyph.bitmap_top
-        box = logo.mark_box(small=True)
-        w = round(h * box[0] / box[1])
-        alpha = logo._png(logo.mark_svg("#FFFFFF", small=True), w, h).convert("RGBA").getchannel("A")
-        alpha = alpha.point(lambda a: min(255, round(a * 1.45)))    # its lines are under two pixels wide here: keep them from going grey
+        pen = 1.3                                                   # lighter than the logo's own, like the name
+        wide = logo.width_for(h, pen, small=True)
+        w = round(wide)
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d"><path fill="#FFFFFF" fill-rule="evenodd" d="%s"/></svg>'
+               % (w, h, logo.sign_path(w / 2, h / 2, min(wide, w), pen, small=True)))
+        alpha = logo._png(svg, w, h).convert("RGBA").getchannel("A")
+        alpha = alpha.point(lambda a: min(255, round(a * 1.45)))    # its lines are hardly wider than a pixel here: keep them from going grey
         off = len(bmp)
         pack(bmp, alpha)
         glyphs.append((MARK, off, w, h, 0, h, (w + round(px * 0.42)) * 64))      # the space to the name is part of it

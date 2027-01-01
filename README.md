@@ -55,6 +55,8 @@ the tap zone of each face plate.
 - Two inks only: #F2F1EC on dark, #0A0A09 on light. No other colours, tilt or outline.
 - Keep a quarter of its width free around it, and do not show it under 20 px wide.
 - On the case it is printed in the tap zone, with a lighter line.
+- The [Risso Design](https://rissodesign.com/) logo stands under the name on the face plate only. Its drawing is in
+  `assets/logo/risso.py`.
 - It is a plain drawing, not the NFC Forum's N-Mark or Wayfinding Mark. Those are
   trademarks with their own licence.
 
@@ -163,6 +165,8 @@ on it, and its screen is the firmware's own idle screen, drawn by the PC harness
 album is laid over the picture by the page: the playing screen and the card are HTML, put in perspective.
 `tools/site_images.py` renders each picture a second time with the screen and the card in flat colours and
 measures from that where they lie and how much of the card the ledge hides.
+
+The device and screen pictures in the README files are made by `python3 tools/readme_images.py`.
 
 The albums are real ones, listed in `site/albums.json` by title and artist. When the site is built,
 `tools/build_site.py` looks each up in Apple's public catalogue, the lookup the app uses, and writes the
