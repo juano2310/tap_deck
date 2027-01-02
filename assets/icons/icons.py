@@ -2,14 +2,14 @@
 
     python assets/icons/icons.py      # writes sheet.png, an overview
 
-This file is the one place they are drawn. tools/mkfonts.py of each version bakes them into its fonts
+This file is the one place they are drawn. firmware/tools/mkfonts.py bakes them into the fonts
 as fontIcon, one glyph each from U+E100 on. The order is that of sonos::Icon in track.h.
 
 They are our own drawings: thin lines with round ends and one weight, on a square of 48 units. AirPlay,
 Bluetooth and Spotify have no icon of their own, as their signs are trademarks: what plays that way
 comes from a phone, and that is what is shown.
 
-The 3.5" versions have two more sets. STAGE is what else can stand in a cover's place there, from U+E180
+There are two more sets. STAGE is what else can stand in a cover's place there, from U+E180
 on. KEYS are the signs on what is touched, from U+E200 on: small, so they are solid or have a heavier line.
 """
 import os

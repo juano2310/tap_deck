@@ -1,7 +1,7 @@
-"""Checks that the firmware files the three versions share are still the same in each of them.
+"""Checks that the firmware files the two versions share are still the same in both.
 
     python tools/check_shared.py          list the files that differ, fail if there are any
-    python tools/check_shared.py --copy   copy them from tapdeck-2.8 to the other two
+    python tools/check_shared.py --copy   copy them from tapdeck-3.5-waveshare to tapdeck-3.5-lcdwiki
 
 Only the files below may differ between versions: they hold what is special about a board or screen.
 """
@@ -9,9 +9,9 @@ import pathlib
 import shutil
 import sys
 
-OWN = {"board.cpp", "board.h", "config.h", "fonts_data.cpp", "gfx.h", "nfc.cpp", "panel_init.h", "ui.cpp", "ui.h", "tapdeck.ino", "build_opt.h"}
+OWN = {"board.cpp", "board.h", "config.h", "fonts_data.cpp", "gfx.h", "nfc.cpp", "panel_init.h", "ui.cpp", "ui.h", "tapdeck.ino"}
 root = pathlib.Path(__file__).resolve().parent.parent
-first, *others = [root / f"tapdeck-{v}" / "firmware" / "tapdeck" for v in ("2.8", "3.5-lcdwiki", "3.5-waveshare")]
+first, *others = [root / f"tapdeck-{v}" / "firmware" / "tapdeck" for v in ("3.5-waveshare", "3.5-lcdwiki")]
 
 bad = 0
 names = sorted({f.name for d in (first, *others) for f in d.iterdir() if f.is_file()} - OWN)

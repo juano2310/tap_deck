@@ -82,7 +82,7 @@
       <span class="fox-label">Lift the card and the music goes on, as on the device</span>
     </div>
     <div class="device shot" id="device" data-shot="device">
-      <picture><source type="image/avif" srcset="img/device-800.avif 800w, img/device-1200.avif 1200w, img/device-1800.avif 1800w" sizes="(min-width: 720px) 58vw, 100vw"><source type="image/webp" srcset="img/device-800.webp 800w, img/device-1200.webp 1200w, img/device-1800.webp 1800w" sizes="(min-width: 720px) 58vw, 100vw"><img src="img/device-1200.webp" width="1727" height="1445" alt="The Tap Deck from the front: its screen on the left says Place a card, and the place for a card on the right is empty." loading="lazy" decoding="async"></picture>
+      <picture><source type="image/avif" srcset="img/device-800.avif 800w, img/device-1200.avif 1200w, img/device-1800.avif 1800w" sizes="(min-width: 720px) 58vw, 100vw"><source type="image/webp" srcset="img/device-800.webp 800w, img/device-1200.webp 1200w, img/device-1800.webp 1800w" sizes="(min-width: 720px) 58vw, 100vw"><img src="img/device-1200.webp" width="1711" height="1445" alt="The Tap Deck from the front: its screen on the left says Place a card, and the place for a card on the right is empty." loading="lazy" decoding="async"></picture>
     </div>
   </section>
 
@@ -141,34 +141,15 @@
         </picture>
     </div>
   </section>
-  <span class="fox-section-label" id="versions-label">Three boards, one body</span>
-  <ul class="fox-tiles" aria-labelledby="versions-label">
-    <li><a class="fox-tile tile--version" href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-2.8#readme">
-      <span class="fox-media"><span class="shot" data-shot="version-28" data-album="3"><picture><source type="image/avif" srcset="img/version-28-480.avif 480w, img/version-28-900.avif 900w" sizes="(min-width: 720px) 31vw, 100vw"><source type="image/webp" srcset="img/version-28-480.webp 480w, img/version-28-900.webp 900w" sizes="(min-width: 720px) 31vw, 100vw"><img src="img/version-28-900.webp" width="1384" height="1211" alt="The version with the 2.8 inch screen: the screen is smaller than the card beside it." loading="lazy" decoding="async"></picture></span></span>
-      <span class="tile__caption"><span class="fox-tile__name">2.8 inch</span><span class="fox-tile__arrow" aria-hidden="true">&rarr;</span></span>
-      <span class="fox-status fox-status--ok">Firmware starts on the board</span>
-    </a></li>
-    <li><a class="fox-tile tile--version" href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-3.5-lcdwiki#readme">
-      <span class="fox-media"><span class="shot" data-shot="version-35-lcdwiki" data-album="0"><picture><source type="image/avif" srcset="img/version-35-lcdwiki-480.avif 480w, img/version-35-lcdwiki-900.avif 900w" sizes="(min-width: 720px) 31vw, 100vw"><source type="image/webp" srcset="img/version-35-lcdwiki-480.webp 480w, img/version-35-lcdwiki-900.webp 900w" sizes="(min-width: 720px) 31vw, 100vw"><img src="img/version-35-lcdwiki-900.webp" width="1384" height="1211" alt="The version for the LCDwiki board: a 3.5 inch screen in the same case." loading="lazy" decoding="async"></picture></span></span>
-      <span class="tile__caption"><span class="fox-tile__name">3.5 inch, LCDwiki</span><span class="fox-tile__arrow" aria-hidden="true">&rarr;</span></span>
-      <span class="fox-status fox-status--alert">Builds. Not run on a board yet</span>
-    </a></li>
-    <li><a class="fox-tile tile--version" href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-3.5-waveshare#readme">
-      <span class="fox-media"><span class="shot" data-shot="version-35-waveshare" data-album="2"><picture><source type="image/avif" srcset="img/version-35-waveshare-480.avif 480w, img/version-35-waveshare-900.avif 900w" sizes="(min-width: 720px) 31vw, 100vw"><source type="image/webp" srcset="img/version-35-waveshare-480.webp 480w, img/version-35-waveshare-900.webp 900w" sizes="(min-width: 720px) 31vw, 100vw"><img src="img/version-35-waveshare-900.webp" width="1384" height="1211" alt="The version for the Waveshare board: a 3.5 inch screen in the same case." loading="lazy" decoding="async"></picture></span></span>
-      <span class="tile__caption"><span class="fox-tile__name">3.5 inch, Waveshare</span><span class="fox-tile__arrow" aria-hidden="true">&rarr;</span></span>
-      <span class="fox-status fox-status--alert">Builds. Not run on a board yet</span>
-    </a></li>
-  </ul>
-
   <section class="fox-feature" id="knob" aria-labelledby="knob-title">
     <div class="fox-feature__text">
       <h2 class="fox-display" id="knob-title">Add a volume knob.</h2>
       <div>
-        <p>Optional, on the right side of any of the three versions. Turn it for the volume, press it for a menu with the rooms and settings. Only the body is different, so the face plate stays the same.</p>
-        <p>It takes an Adafruit 5880 encoder board or an Arduino Modulino Knob, a Qwiic cable and four screws. The body prints in 3 h 50 min with 169 g.</p>
-        <p><span class="fox-status fox-status--ok">Modulino: built and working</span><br><span class="fox-status fox-status--alert">Adafruit: not built yet</span></p>
+        <p>Optional, on the right side. Turn it for the volume, press it for a menu with the rooms and settings. Only the body is different, so the face plate stays the same.</p>
+        <p>It is an Arduino Modulino Knob with a printed knob on it, two Qwiic cables and four screws. Nothing is soldered on it.</p>
+        <p><span class="fox-status fox-status--ok">Built and working</span></p>
       </div>
-      <a class="fox-action" href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-2.8#volume-knob-optional">Parts and print files</a>
+      <a class="fox-action" href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-3.5-waveshare#volume-knob-optional">Parts and print files</a>
     </div>
     <div class="fox-media fox-media--16x9">
       <picture>
@@ -195,7 +176,8 @@
     <span class="fox-section-label" id="spec-label">Specifications</span>
     <dl class="spec" aria-labelledby="spec-label">
       <div><dt>Size</dt><dd>152 &times; 97 &times; 109 mm, on 3 mm feet. Face at 50&deg;</dd></div>
-      <div><dt>Screen</dt><dd>2.8 inch touch, 240 &times; 320. Or 3.5 inch, 320 &times; 480</dd></div>
+      <div><dt>Board</dt><dd>Waveshare ESP32-S3-Touch-LCD-3.5</dd></div>
+      <div><dt>Screen</dt><dd>3.5 inch touch, 320 &times; 480</dd></div>
       <div><dt>Reader</dt><dd>PN532, 13.56 MHz</dd></div>
       <div><dt>Cards</dt><dd>NTAG213, 215 or 216, credit card size</dd></div>
       <div><dt>Music</dt><dd>Spotify, Apple Music, Tidal or Deezer, from the account in your Sonos app</dd></div>
@@ -203,7 +185,7 @@
       <div><dt>Network</dt><dd>Wi-Fi, straight to the speakers. No server in between</dd></div>
       <div><dt>Updates</dt><dd>Over Wi-Fi or Bluetooth, from the app</dd></div>
       <div><dt>Power</dt><dd>USB-C, at the back</dd></div>
-      <div><dt>Print</dt><dd>Body 3 h 40 min, 166 g. Plate and ledge 1 h 19 min, 61 g. Sliced for a Bambu H2D</dd></div>
+      <div><dt>Print</dt><dd>Body 3 h 46 min, 167 g. Plate, ledge and brackets 1 h 28 min, 60 g. Sliced for a Bambu H2D</dd></div>
     </dl>
   </section>
 
@@ -214,19 +196,18 @@
       <p>Everything is in the repository: the firmware, the case, the print files and the app.</p>
     </div>
     <ol class="rows">
-      <li><a class="fox-index-row" href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-2.8#parts"><span class="fox-index-row__num">01</span><span class="fox-index-row__main"><span class="fox-index-row__title">Get the parts.</span><span class="fox-index-row__detail">A screen board, a reader, a USB-C ribbon, eleven screws, four feet</span></span><span class="fox-index-row__arrow" aria-hidden="true">&rarr;</span></a></li>
-      <li><a class="fox-index-row" href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-2.8#printing"><span class="fox-index-row__num">02</span><span class="fox-index-row__main"><span class="fox-index-row__title">Print the case.</span><span class="fox-index-row__detail">Body, face plate and card ledge</span></span><span class="fox-index-row__arrow" aria-hidden="true">&rarr;</span></a></li>
-      <li><a class="fox-index-row" href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-2.8#assembly"><span class="fox-index-row__num">03</span><span class="fox-index-row__main"><span class="fox-index-row__title">Put it together.</span><span class="fox-index-row__detail">Four wires to the reader, then the screws</span></span><span class="fox-index-row__arrow" aria-hidden="true">&rarr;</span></a></li>
+      <li><a class="fox-index-row" href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-3.5-waveshare#parts"><span class="fox-index-row__num">01</span><span class="fox-index-row__main"><span class="fox-index-row__title">Get the parts.</span><span class="fox-index-row__detail">A Waveshare screen board, a card reader, a USB-C ribbon, fifteen screws, four feet</span></span><span class="fox-index-row__arrow" aria-hidden="true">&rarr;</span></a></li>
+      <li><a class="fox-index-row" href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-3.5-waveshare#printing"><span class="fox-index-row__num">02</span><span class="fox-index-row__main"><span class="fox-index-row__title">Print the case.</span><span class="fox-index-row__detail">Body, face plate, card ledge and two small brackets</span></span><span class="fox-index-row__arrow" aria-hidden="true">&rarr;</span></a></li>
+      <li><a class="fox-index-row" href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-3.5-waveshare#assembly"><span class="fox-index-row__num">03</span><span class="fox-index-row__main"><span class="fox-index-row__title">Put it together.</span><span class="fox-index-row__detail">Four wires to the reader, then the screws</span></span><span class="fox-index-row__arrow" aria-hidden="true">&rarr;</span></a></li>
       <li><a class="fox-index-row" href="install/"><span class="fox-index-row__num">04</span><span class="fox-index-row__main"><span class="fox-index-row__title">Install the firmware.</span><span class="fox-index-row__detail">From this site, over USB</span></span><span class="fox-index-row__arrow" aria-hidden="true">&rarr;</span></a></li>
       <li><a class="fox-index-row" href="app/" data-app><span class="fox-index-row__num">05</span><span class="fox-index-row__main"><span class="fox-index-row__title">Set it up.</span><span class="fox-index-row__detail">Wi-Fi over Bluetooth. Chrome, Edge or the phone app</span></span><span class="fox-index-row__arrow" aria-hidden="true">&rarr;</span></a></li>
     </ol>
     <div class="actions"><a class="fox-button fox-button--filled" href="install/">Install firmware</a><a class="fox-button" href="https://github.com/juano2310/tap_deck">View on GitHub</a></div>
     <span class="fox-section-label" id="state-label">Where it stands</span>
     <dl class="spec" aria-labelledby="state-label">
-      <div><dt>Case</dt><dd>Checked in CAD and in the slicer. The body in its present form has not been printed yet.</dd></div>
-      <div><dt>2.8 inch</dt><dd>The firmware starts on the board. The reader, the touch keys and a speaker have not been tried on it yet.</dd></div>
-      <div><dt>3.5 inch</dt><dd>Both firmwares build. Neither has run on a board.</dd></div>
-      <div><dt>Updates, Bluetooth</dt><dd>Run in tests on a PC. Not yet on a board.</dd></div>
+      <div><dt>Case</dt><dd>Printed and put together, with the volume knob.</dd></div>
+      <div><dt>Firmware</dt><dd>Runs on the board: Wi-Fi, speakers, the card reader, covers and the knob.</dd></div>
+      <div><dt>Updates</dt><dd>Over Wi-Fi they work on the board. Over Bluetooth they run in tests on a PC.</dd></div>
       <div><dt>Games</dt><dd>New. Tried with Zaparoo Core 2.24 on one MiSTer.</dd></div>
       <div><dt>App</dt><dd>The web and Android builds are made by GitHub Actions. The iPhone build has not been made.</dd></div>
     </dl>
@@ -279,11 +260,9 @@
   </ul>
   <ul class="fox-footer__col">
     <li class="fox-label">Guides</li>
-    <li><a href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-2.8#readme">2.8 inch</a></li>
-    <li><a href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-3.5-lcdwiki#readme">3.5 LCDwiki</a></li>
-    <li><a href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-3.5-waveshare#readme">3.5 Waveshare</a></li>
+    <li><a href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-3.5-waveshare#readme">Build guide</a></li>
     <li><a href="https://github.com/juano2310/tap_deck/tree/main/app#readme">The app</a></li>
-    <li><a href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-2.8#what-has-been-checked-and-what-has-not">What has been tested</a></li>
+    <li><a href="https://github.com/juano2310/tap_deck/tree/main/tapdeck-3.5-waveshare#what-has-been-checked-and-what-has-not">What has been tested</a></li>
   </ul>
   <ul class="fox-footer__col">
     <li class="fox-label">Project</li>

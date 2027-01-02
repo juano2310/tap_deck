@@ -47,7 +47,7 @@ class FakeDeck implements DeckLink {
   Future<Uint8List> read(String characteristic) async {
     expect(characteristic, DeckUuids.status);
     return Uint8List.fromList(utf8.encode(
-        '{"board":"2.8","version":"0.2.0","ap":false,"up":true,"ssid":"home","ip":"192.168.1.57","reader":true,"speakers":true,"room":"Kitchen"}'));
+        '{"board":"3.5-waveshare","version":"0.2.0","ap":false,"up":true,"ssid":"home","ip":"192.168.1.57","reader":true,"speakers":true,"room":"Kitchen"}'));
   }
 
   @override
@@ -101,7 +101,7 @@ void main() {
   test('status and networks are read', () async {
     final DeckBle deck = DeckBle(FakeDeck());
     final DeckBleStatus status = await deck.status();
-    expect(status.board, '2.8');
+    expect(status.board, '3.5-waveshare');
     expect(status.online, isTrue);
     final FakeDeck fake = deck.link as FakeDeck;
     final List<WifiNetwork> networks = await deck.networks();

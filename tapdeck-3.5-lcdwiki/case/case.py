@@ -1,7 +1,7 @@
 """Tap Deck 3.5 case - parametric CadQuery model for the 3.5" ESP32-S3 board (LCDwiki ES3C35P).
 
-Only the face plate is new. The body and card ledge are the 2.8" version's own prints
-(../../tapdeck-2.8/case/out): this file models them too, to check the fit, and compares its body
+Only the face plate is this version's own. The body and card ledge are the Waveshare version's prints
+(../../tapdeck-3.5-waveshare/case/out): this file models them too, to check the fit, and compares its body
 with that one. To change the body, change it there and here.
 
 Parts
@@ -41,8 +41,8 @@ LEDGE = 2.0            # how far the frame reaches behind the plate edge
 LEDGE_T = 2.4          # thickness of that ledge
 
 PLATE_T = 3.0
-MARGIN = 16.0          # card to right edge. The plate, body and card ledge are the 2.8" version's own
-TOP_MARGIN = 22.0      # plate top to the top of a card on the 2.8" plate. Here the card sits higher: see CARD_V1
+MARGIN = 16.0          # card to right edge. The plate's outline, the body and the card ledge are the Waveshare version's too
+TOP_MARGIN = 22.0      # sets the height of the plate. The card sits a little higher: see CARD_V1
 
 # LCDwiki ES3C35P: 3.5" ESP32-S3 board. Sizes from the maker's drawing (3.5inch_ESP32-S3_touch_Size.pdf)
 PCB_W, PCB_H, PCB_T = 54.5, 101.5, 1.6
@@ -57,7 +57,7 @@ USB_FROM_LEFT = 27.25            # USB-C centre along the bottom edge: the middl
 PARTS_T = 4.7                    # tallest part on the back
 WIN_MARGIN = 0.8                 # window is this much larger than the lit area
 PCB_TOP_V = 116.7                # the board sits as high as the body's opening lets it, for room under it for the USB plug
-BASE_AA_W = 43.2                 # lit width of the 2.8" screen: it set the size of the body, which is shared
+BASE_AA_W = 43.2                 # sets the width of the plate and the body, and the card's place on them
 WIN_LAND = 1.6                   # plate thickness left at the window
 GLASS_CLEAR = 1.2
 GLASS_SLACK = 0.12
@@ -124,7 +124,7 @@ CLAMP_LEN = 6.0          # clamp screw M3 x 6, up through the base into the tunn
 CLAMP_HEAD_D, CLAMP_HEAD_DEPTH = 6.2, 3.2   # recess for its pan head in the base
 CLAMP_IN = 10.0          # how far in from the back face it sits (the barrel must reach past this)
 SOCKET_SIDE = 5.0        # plastic each side of it
-SOCKET_X = 32.055        # where the 2.8" body has it; this board's port is 9 mm further right.
+SOCKET_X = 32.055        # the board's port is 9 mm further right.
                          # A number puts it that many mm from the left side (BODY_W / 2 centres it).
 PLUG_HEAD = (11.0, 6.5, 20.0)   # plug head: width, reach out of the port, how far it stands off the board
 PLUG_ROOM = (14.0, 8.5, 24.0)   # the room Open Clock's pocket leaves around it
@@ -148,7 +148,7 @@ AA_V1 = PCB_TOP_V - GLASS_TOP_TO_PCB_TOP - AA_TOP
 AA_V0 = AA_V1 - AA_H
 CARD_V1 = AA_V1                    # the top of a resting card is level with the top of the screen image.
                                    # The screen cannot come down to the card (its USB plug needs the room under it),
-                                   # so the card ledge and the reader sit this much higher than on the 2.8" plate:
+                                   # so the card ledge and the reader sit this much above the plate's lower margin:
 CARD_RAISE = CARD_V1 - (PLATE_H - TOP_MARGIN)
 CARD_V0 = CARD_V1 - CARD_H
 RAIL_V0 = BOTTOM_MARGIN + CARD_RAISE
@@ -786,10 +786,10 @@ def main():
     # a print mesh with a gap in it slices badly, so that counts as a failure too
     try:
         import trimesh
-        shared = trimesh.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tapdeck-2.8", "case", "out", "body.stl"))
+        shared = trimesh.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tapdeck-3.5-waveshare", "case", "out", "body.stl"))
         same = abs(shared.volume - body.val().Volume()) < 60 and all(abs(shared.extents[i] - v) < 0.05 for i, v in enumerate((BODY_W, BODY_D, Z_TOP)))
         bad += not same
-        print("  body is the 2.8 inch version's %-7s %s" % ("", "ok" if same else "PROBLEM"))
+        print("  body is the Waveshare version's %-6s %s" % ("", "ok" if same else "PROBLEM"))
         for name in ("face_plate",):
             m = trimesh.load(os.path.join(out, name + ".stl"))
             closed = m.is_watertight and len(m.split(only_watertight=False)) == 1

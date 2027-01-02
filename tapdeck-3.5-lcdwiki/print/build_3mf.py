@@ -30,7 +30,7 @@ NOZZLES = ["--extruder-nozzle-count", "1,1", "--extruder-nozzle-volume-type", "S
 
 STRONG = {"wall_loops": "4"}        # screw posts and bosses print solid, which is what the M3 screws bite into
 JOBS = [
-    # the body and card ledge are printed from ../../tapdeck-2.8
+    # the body and card ledge are printed from ../../tapdeck-3.5-waveshare
     dict(file="tapdeck35-lcdwiki-face-plate.3mf", plate="Face plate 3.5", process="0.20mm Standard @BBL H2D",
          parts=[("face_plate.stl", "Face plate 3.5", 1)],
          # 7 + 8 solid layers of 0.2 mm make the 3 mm plate solid right through

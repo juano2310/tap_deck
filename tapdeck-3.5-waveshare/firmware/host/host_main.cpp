@@ -93,7 +93,7 @@ static bool keepRow(void*, int, int y, int w, int h, const uint16_t* px) {
 
 int main(int argc, char** argv) {
   std::string cmd = argc > 1 ? argv[1] : "";
-  covers::testPlace(ui::ART_SIZE == 192 ? 0x20000 : 0x80000);       // 128 KB on the 2.8" board; the others have far more
+  covers::testPlace(0x80000);
   if (cmd == "share" && argc > 2) {
     sharelink::Item it;
     if (!sharelink::parse(argv[2], it)) { printf("NONE\n"); return 0; }

@@ -11,7 +11,7 @@ import json
 import pathlib
 import sys
 
-CHIPS = {"2.8": "ESP32", "3.5-lcdwiki": "ESP32-S3", "3.5-waveshare": "ESP32-S3"}
+CHIPS = {"3.5-waveshare": "ESP32-S3", "3.5-lcdwiki": "ESP32-S3"}
 APP_AT = 0x10000
 
 

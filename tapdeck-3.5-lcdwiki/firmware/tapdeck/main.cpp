@@ -37,9 +37,7 @@
 #include "zapmsg.h"
 
 // Stack sizes here and in setup() leave more than twice what the tasks were seen to use (the
-// [health] line helped measure it). On the board without extra memory, Bluetooth leaves the heap
-// little room, and every kilobyte kept back for a stack is one the room list cannot have.
-// build_opt.h (2.8" board only) trims Bluetooth for the same reason: one phone at a time, no scanning.
+// [health] line helped measure it). Stacks lie in the chip's own memory, which Bluetooth and Wi-Fi need too.
 // The network task has more than the others: a secure connection for a cover is set up on its stack.
 SET_LOOP_TASK_STACK_SIZE(12 * 1024);
 

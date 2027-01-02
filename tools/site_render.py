@@ -2,30 +2,19 @@
 
     python3 tools/site_render.py <what> ...      # see the bottom of this file; tools/site_images.py runs it all
 
-Run each version's case.py and artwork.py first: this reads their meshes (case/out/placed) and face artwork.
+Run case.py and artwork.py first: this reads their meshes (case/out/placed) and face artwork.
 """
-import importlib.util, os, sys
+import os, sys
 import numpy as np
 import vtk
 from vtk.util import numpy_support as ns
 from PIL import Image
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+CASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tapdeck-3.5-waveshare", "case")
+sys.path.append(CASE)
+import case as C                                  # noqa: E402
 PAGE = (10 / 255, 10 / 255, 9 / 255)             # fox-bg: pictures on the dark ground melt into the page
 PAPER = (242 / 255, 241 / 255, 236 / 255)         # fox-text: the ground of a light band
-
-
-def case_module(version):
-    """the version's case.py, loaded under its own name so three versions can be open at once"""
-    path = os.path.join(ROOT, "tapdeck-" + version, "case")
-    sys.path.insert(0, path)
-    try:
-        spec = importlib.util.spec_from_file_location("case_" + version.replace(".", "_").replace("-", "_"), os.path.join(path, "case.py"))
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-    finally:
-        sys.path.remove(path)
-    return mod, path
 
 
 def studio(boxes, floor=0.012, w=1024, h=512):
@@ -90,13 +79,10 @@ def picture(corners, image, gain=1.0):
 
 def knob_meshes():
     """the body with the hole for the knob, and the knob on its shaft, as meshes where they sit"""
-    case = os.path.join(ROOT, "tapdeck-2.8", "case")
-    if case not in sys.path:
-        sys.path.append(case)
     import cadquery as cq
     import volume_knob as K
-    folder = os.path.join(case, "out", "placed")
-    parts = dict(body_volume_knob=K.make_body, volume_knob=lambda: K.placed_knob(K.make_knob(20.0)))
+    folder = os.path.join(CASE, "out", "placed")
+    parts = dict(body_volume_knob=K.make_body, volume_knob=lambda: K.placed_knob(K.make_knob()))
     for name, make in parts.items():
         path = os.path.join(folder, name + ".stl")
         if not os.path.exists(path) or os.path.getmtime(path) < os.path.getmtime(K.__file__):
@@ -105,24 +91,22 @@ def knob_meshes():
 
 
 class Scene:
-    def __init__(self, version="2.8", finish="black", knob=False):
-        self.C, self.folder = case_module(version)
-        self.finish = finish
-        self.placed = os.path.join(self.folder, "out", "placed")
-        C = self.C
+    def __init__(self, finish="black", knob=False):
+        self.C, self.finish = C, finish
+        self.placed = os.path.join(CASE, "out", "placed")
         if finish == "black":
             body, plate = (0.030, 0.030, 0.029), (0.024, 0.024, 0.023)
         else:
             body, plate = (0.74, 0.735, 0.71), (0.78, 0.775, 0.75)
         self.shell = [mesh(self.placed, "body", body), mesh(self.placed, "face_plate", plate), mesh(self.placed, "card_rail", plate)]
         self.knob = None
-        if knob:                                       # the body with the volume knob: one for all versions, made with the 2.8's files
+        if knob:                                       # the body with the volume knob
             folder = knob_meshes()
             self.shell[0] = mesh(folder, "body_volume_knob", body)
             self.knob = mesh(folder, "volume_knob", (0.050, 0.050, 0.049) if finish == "black" else (0.70, 0.695, 0.67), rough=0.5)
             self.shell.append(self.knob)
         self.glass = mesh(self.placed, "glass", (0.003, 0.003, 0.004), rough=0.8)     # smoother, its edge round the picture glints in the lamp
-        art = Image.open(os.path.join(self.folder, "out", "img", "face_art.png" if finish == "black" else "face_art_light.png")).convert("RGBA")
+        art = Image.open(os.path.join(CASE, "out", "img", "face_art.png" if finish == "black" else "face_art_light.png")).convert("RGBA")
         H = C.PLATE_H
         self.art = picture(self.quad(0, C.PLATE_W, 0, H, 0.04), art, gain=0.92 if finish == "black" else 1.0)
 
@@ -133,20 +117,16 @@ class Scene:
         self.knob.SetOrientation(-degrees, 0, 0)
 
     def quad(self, u0, u1, v0, v1, w):
-        C = self.C
         return [C.to_device(u0, v0, w), C.to_device(u1, v0, w), C.to_device(u1, v1, w), C.to_device(u0, v1, w)]
 
     def screen(self, image):
-        C = self.C
         return picture(self.quad(C.AA_U0, C.AA_U0 + C.AA_W, C.AA_V0, C.AA_V1, -C.WIN_LAND + 0.06), image)
 
     def card(self, image, gain=0.9):
-        C = self.C
         blank = mesh(self.placed, "card", (0.02, 0.02, 0.02))
         return [blank, picture(self.quad(C.CARD_U0, C.CARD_U0 + C.CARD_W, C.CARD_V0, C.CARD_V1, C.CARD_T + 0.06), image, gain)]
 
     def views(self):
-        C = self.C
         f = (C.BODY_W / 2, C.BODY_D / 2 - 6, C.Z_TOP / 2 - 2)
         n = (0, -C.SA, C.CA)
         c = C.to_device(C.PLATE_W / 2, C.PLATE_H / 2 - 4, 0)
