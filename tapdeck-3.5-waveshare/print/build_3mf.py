@@ -30,11 +30,26 @@ NOZZLES = ["--extruder-nozzle-count", "1,1", "--extruder-nozzle-volume-type", "S
 
 STRONG = {"wall_loops": "4"}        # screw posts and bosses print solid, which is what the M3 screws bite into
 JOBS = [
-    # the body and card ledge are printed from ../../tapdeck-2.8
-    dict(file="tapdeck35-waveshare-face-plate.3mf", plate="Face plate 3.5", process="0.20mm Standard @BBL H2D",
-         parts=[("face_plate.stl", "Face plate 3.5", 1), ("bracket.stl", "Display bracket", 2)],
+    dict(file="tapdeck-body.3mf", plate="Body", process="0.16mm Standard @BBL H2D",
+         parts=[("body.stl", "Body", 1)],
+         # finer layers for the rounded top and corners; seam at the back
+         changes=dict(STRONG, seam_position="back")),
+    dict(file="tapdeck-body-volume-knob.3mf", plate="Body with volume knob", process="0.16mm Standard @BBL H2D",
+         parts=[("body_volume_knob.stl", "Body with volume knob", 1)],
+         changes=dict(STRONG, seam_position="back")),
+    dict(file="tapdeck-volume-knob.3mf", plate="Volume knob", process="0.16mm Standard @BBL H2D",
+         parts=[("volume_knob.stl", "Volume knob", 1)],
+         changes=dict(STRONG)),
+    dict(file="tapdeck-face-plate.3mf", plate="Face plate, ledge, brackets", process="0.20mm Standard @BBL H2D",
+         parts=[("face_plate.stl", "Face plate", 1), ("card_rail.stl", "Card ledge", 1), ("bracket.stl", "Display bracket", 2)],
          # 7 + 8 solid layers of 0.2 mm make the 3 mm plate solid right through
          changes=dict(STRONG, bottom_shell_layers="7", top_shell_layers="8")),
+    dict(file="tapdeck-uv-rig.3mf", plate="UV printing prop", process="0.20mm Standard @BBL H2D",
+         parts=[("uv_rig.stl", "UV printing prop", 1)],
+         changes=dict()),
+    dict(file="tapdeck-usb-socket-test.3mf", plate="USB socket test piece", process="0.16mm Standard @BBL H2D",
+         parts=[("usb_socket_test.stl", "USB socket test piece", 1)],
+         changes=dict(STRONG, seam_position="back")),      # same as the body, so the fit is the same
 ]
 
 
@@ -228,8 +243,9 @@ if __name__ == "__main__":
     defaults = builtin_defaults(work)
     presets = Presets(PROFILES, defaults)
     bad = 0
-    report = {}
-    for job in JOBS:
+    done = os.path.join(OUT, "check.json")
+    report = json.load(open(done)) if len(sys.argv) > 1 and os.path.exists(done) else {}
+    for job in [j for j in JOBS if len(sys.argv) < 2 or j["file"] in sys.argv[1:]]:      # name files to build only those
         path, full = build(job, presets, work)
         info = check(job, path, full, work, defaults)
         g = info.get("gcode", {})

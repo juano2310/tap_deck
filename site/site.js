@@ -97,8 +97,7 @@
     card.append(head, rows, foot);
     return card;
   };
-  const chevron = (d) => `<svg viewBox="0 0 8 13" aria-hidden="true"><path d="${d}"/></svg>`;
-  // the signs on the 3.5 inch screens, from assets/icons/icons.py
+  // the signs on the screen, from assets/icons/icons.py
   const SIGNS = {
     previous: '<path d="M37 13L20.5 24L37 35z" fill="currentColor" stroke-width="3"/><path d="M11.5 12v24" stroke-width="4"/>',
     play: '<path d="M17 12L37 24L17 36z" fill="currentColor" stroke-width="3"/>',
@@ -108,13 +107,12 @@
   };
   const sign = (drawing) => `<svg viewBox="0 0 48 48" aria-hidden="true">${drawing}</svg>`;
   // what the device shows while it plays; with `keys`, the three keys are real buttons
-  const screen = (kind, keys) => {
-    const large = kind === '35';                        // the 3.5 inch versions have another layout and signs for keys
-    const box = el('span', `scr scr--${kind}`);
+  const screen = (keys) => {
+    const box = el('span', 'scr');
     const art = el('span', 'scr__cover');
     const bar = el('span', 'scr__bar');
     bar.append(el('i'));
-    const title = el('span', 'scr__title'), artist = el('span', 'scr__artist'), album = el('span', 'scr__album');
+    const title = el('span', 'scr__title'), by = el('span', 'scr__by');
     const row = el('span', 'scr__keys');
     const key = (name, label, html) => {
       const k = el(keys ? 'button' : 'span', 'scr__key');
@@ -123,18 +121,16 @@
       row.append(k);
       return k;
     };
-    key('previous', 'Previous song', large ? sign(SIGNS.previous) : chevron('M6.5 1.5 1.5 6.5l5 5'));
-    const toggle = key('toggle', 'Pause', large ? sign(SIGNS.pause) : 'PAUSE');
-    key('next', 'Next song', large ? sign(SIGNS.next) : chevron('M1.5 1.5l5 5-5 5'));
+    key('previous', 'Previous song', sign(SIGNS.previous));
+    const toggle = key('toggle', 'Pause', sign(SIGNS.pause));
+    key('next', 'Next song', sign(SIGNS.next));
     if (!keys) row.setAttribute('aria-hidden', 'true');
-    const words = el('span', 'scr__words'), by = el('span', 'scr__by');
+    const words = el('span', 'scr__words');
     const loud = el('span', 'scr__volume'), number = el('span');
-    if (large) {
-      words.append(title, by);
-      loud.innerHTML = sign(SIGNS.volume);
-      loud.append(number);
-    }
-    const parts = large ? [art, bar, words, loud] : [art, bar, title, artist, album];
+    words.append(title, by);
+    loud.innerHTML = sign(SIGNS.volume);
+    loud.append(number);
+    const parts = [art, bar, words, loud];
     for (const part of parts) part.setAttribute('aria-hidden', 'true');
     box.append(...parts, row);
     let shown = null, at = '38%';
@@ -146,14 +142,11 @@
     box.show = (a, track = 0, playing = true) => {
       if (shown !== a) { art.replaceChildren(...cover(a, 600, '').childNodes); shown = a; }
       title.textContent = a.tracks[track][0];
-      artist.textContent = a.artist;
-      album.textContent = a.title;
       by.textContent = `${a.artist}\u2002\u00b7\u2002${a.title}`;
-      if (large) words.classList.toggle('scr__words--two', title.offsetHeight > title.offsetWidth * 0.12);     // more than one line
+      words.classList.toggle('scr__words--two', title.offsetHeight > title.offsetWidth * 0.12);     // more than one line
       at = ['38%', '12%', '64%'][track % 3];
       box.volume(null);
-      if (large) toggle.innerHTML = sign(playing ? SIGNS.pause : SIGNS.play);
-      else toggle.textContent = playing ? 'PAUSE' : 'PLAY';
+      toggle.innerHTML = sign(playing ? SIGNS.pause : SIGNS.play);
       if (keys) toggle.setAttribute('aria-label', playing ? 'Pause' : 'Play');
     };
     return box;
@@ -193,7 +186,7 @@
           knob.style.backgroundImage = `image-set(url(img/${name}-knob.avif) type("image/avif"), url(img/${name}-knob.webp) type("image/webp"))`;
         }
       }
-      if (!scr || !scr.classList.contains(`scr--${g.kind}`)) { scr = screen(g.kind, keys); scrLayer.replaceChildren(scr); }
+      if (!scr) { scr = screen(keys); scrLayer.replaceChildren(scr); }
     };
     place(host.dataset.shot);
 

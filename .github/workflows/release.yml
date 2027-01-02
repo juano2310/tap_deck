@@ -1,4 +1,4 @@
-# Builds the firmware of all three versions for every pull request that changes it, and publishes a
+# Builds the firmware of both versions for every pull request that changes it, and publishes a
 # release each time such a change is merged to main.
 #
 # A release holds, for each board, tapdeck-<board>-app.bin (sent by the app or the device's page) and
@@ -49,13 +49,13 @@ jobs:
         with:
           fetch-depth: 0   # the version is worked out from the release tags
 
-      - name: Shared files are the same in every version
+      - name: Shared files are the same in both versions
         run: python3 tools/check_shared.py
 
       - name: Test the parts that run on a PC
         run: |
           pip install --quiet pillow
-          for v in 2.8 3.5-lcdwiki 3.5-waveshare; do sh "tapdeck-$v/firmware/host/run_tests.sh"; done
+          for v in 3.5-waveshare 3.5-lcdwiki; do sh "tapdeck-$v/firmware/host/run_tests.sh"; done
 
       - name: Work out the version
         id: version
@@ -90,8 +90,6 @@ jobs:
     strategy:
       matrix:
         include:
-          - board: "2.8"
-            fqbn: "esp32:esp32:esp32:PartitionScheme=min_spiffs"
           - board: "3.5-lcdwiki"
             fqbn: "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,FlashMode=qio,PartitionScheme=app3M_fat9M_16MB,USBMode=hwcdc,CDCOnBoot=cdc"
           - board: "3.5-waveshare"

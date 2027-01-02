@@ -1,8 +1,38 @@
 {
- "tapdeck35-waveshare-face-plate.3mf": {
-  "seconds": 5080,
-  "grams": 58.62,
+ "tapdeck-body.3mf": {
+  "seconds": 13240,
+  "grams": 166.21,
+  "layers": 680,
+  "ok": true
+ },
+ "tapdeck-body-volume-knob.3mf": {
+  "seconds": 13591,
+  "grams": 166.9,
+  "layers": 680,
+  "ok": true
+ },
+ "tapdeck-volume-knob.3mf": {
+  "seconds": 1996,
+  "grams": 7.68,
+  "layers": 81,
+  "ok": true
+ },
+ "tapdeck-face-plate.3mf": {
+  "seconds": 5322,
+  "grams": 60.49,
   "layers": 100,
+  "ok": true
+ },
+ "tapdeck-uv-rig.3mf": {
+  "seconds": 947,
+  "grams": 6.39,
+  "layers": 95,
+  "ok": true
+ },
+ "tapdeck-usb-socket-test.3mf": {
+  "seconds": 1437,
+  "grams": 8.31,
+  "layers": 130,
   "ok": true
  }
 }

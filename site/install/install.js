@@ -47,6 +47,7 @@ try {
   const again = boardInputs().find((i) => i.value === last);
   if (again) again.checked = true;
 } catch (e) { /* no storage: nothing is remembered */ }
+if (data.boards.length === 1) boardInputs()[0].checked = true;
 
 // ---- what the page shows -------------------------------------------------------------
 function setProgress(p) {

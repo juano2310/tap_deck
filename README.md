@@ -14,19 +14,23 @@ When the room plays a line-in, the TV or a radio station, it shows the name of t
 where there is no cover.
 A card can also start a [game on a MiSTer](#games-on-a-mister).
 
-| | [tapdeck-2.8](tapdeck-2.8) | [tapdeck-3.5-lcdwiki](tapdeck-3.5-lcdwiki) | [tapdeck-3.5-waveshare](tapdeck-3.5-waveshare) |
-|---|---|---|---|
-| | ![2.8](tapdeck-2.8/docs/img/front.png) | ![LCDwiki](tapdeck-3.5-lcdwiki/docs/img/front.png) | ![Waveshare](tapdeck-3.5-waveshare/docs/img/front.png) |
-| Board | NiceMCU-32S-DEV 2.8" IPS (ESP32) | LCDwiki ES3C35P and its rebrands (ESP32-S3) | Waveshare ESP32-S3-Touch-LCD-3.5 |
-| Screen | 240 x 320 | 320 x 480 | 320 x 480 |
-| Body and card ledge | its own | same as 2.8 | same as 2.8 |
-| Face plate | its own | its own | its own, plus two brackets |
-| State | firmware runs on the board | compiles, not run on a board yet | compiles, not run on a board yet |
+![The device from the front, with an album card on its ledge](tapdeck-3.5-waveshare/docs/img/front.png)
 
-Each version has its own firmware, case and print files. Shared by all:
+It is built around the [Waveshare ESP32-S3-Touch-LCD-3.5](https://www.waveshare.com/product/esp32-s3-touch-lcd-3.5.htm),
+a 3.5" touch screen with Wi-Fi and Bluetooth, and a PN532 card reader, in a printed case. A
+[volume knob](tapdeck-3.5-waveshare/README.md#volume-knob-optional) on its side is optional.
 
-    app/       Flutter app for Android, iOS and the web: designs the cards, writes them, sets the device up
-    assets/    Fonts (Inter, JetBrains Mono, both OFL), the logo, the icons and the made-up demo album
+The same firmware and body also work with another 3.5" board, the [LCDwiki ES3C35P](tapdeck-3.5-lcdwiki/README.md).
+That version has not run on a real board yet.
+
+**To build one, start with the [build guide](tapdeck-3.5-waveshare/README.md):** parts, wiring, printing, assembly,
+firmware and what has been tested.
+
+    tapdeck-3.5-waveshare/   the device: firmware, case, print files and the build guide
+    tapdeck-3.5-lcdwiki/     the version for the LCDwiki board: firmware and face plate
+    app/                     Flutter app for Android, iOS and the web: designs the cards, writes them, sets the device up
+    assets/                  Fonts (Inter, JetBrains Mono, both OFL), the logo, the icons and the made-up demo album
+    site/, tools/            the web site, and the scripts that make it, its pictures and the releases
 
 Every push that touches `app/` builds the Android app: open the run under Actions and download
 `tap-deck-android`.
@@ -49,9 +53,9 @@ the tap zone of each face plate.
 | `assets/logo/tapdeck_icon.svg` | The app icon: the sign in white at 62% of the width of a black tile |
 | `assets/logo/png/` | The same as PNG. `tapdeck_mark.png` is 200 px wide, with `2.0x` and `3.0x` copies |
 
-- The mark stands on no tile. On the web site, on the device's screen, on the face plate and in the title of
+- The mark stands on no tile. On the web site, on the face plate and in the title of
   this page it stands before the name, as tall as the capitals; in the app it stands alone, and so it does on
-  the 3.5" screens, which have the name printed under them.
+  the device's screen, which has the name printed under it.
 - Two inks only: #F2F1EC on dark, #0A0A09 on light. No other colours, tilt or outline.
 - Keep a quarter of its width free around it, and do not show it under 20 px wide.
 - On the case it is printed in the tap zone, with a lighter line.
@@ -63,7 +67,7 @@ the tap zone of each face plate.
 To change it, edit `logo.py`, run `python assets/logo/logo.py`, then `python artwork.py` in each
 `case` folder, and `dart run tool/setup_platforms.dart` in `app`.
 
-![The tap sign in the tap zone of the three face plates](assets/logo/png/on_case.png)
+![The tap sign in the tap zone of the face plate](assets/logo/png/on_case.png)
 
 ## Games on a MiSTer
 
@@ -89,12 +93,12 @@ Write card. The Zaparoo app's cards work as well, and all of them also work on a
 
 **Screen.** While a game runs, the screen shows its cover, its title and its system. **Stop** ends the game and
 goes back to the MiSTer's menu; it asks first and wants a second tap, as Zaparoo does not save first. Covers are the ones
-Zaparoo has for the game; without one the square names the system, or shows a game pad on the 3.5" screens. There the keys
+Zaparoo has for the game; without one the square names the system, or shows a game pad. The keys
 are signs: a square for Stop, a note for Music.
 
 When music plays as well, a game that starts takes the screen, and the music plays on. **Music** or a tap on the cover shows the
 song, and a tap on the song's cover shows the game again. A music card brings the song to the front. Turning the
-volume knob is always for the speakers; pressing it opens a [menu](tapdeck-2.8/README.md#menu). With no game running, a tap on
+volume knob is always for the speakers; pressing it opens a [menu](tapdeck-3.5-waveshare/README.md#menu). With no game running, a tap on
 the song's cover opens it too.
 
 A card for the game that already runs does not start it again. A card that lies on the ledge when the Tap Deck
@@ -130,15 +134,15 @@ new version does not stay up for 15 seconds, the device starts the old one again
 
 ### Releases
 
-Merging a change under `tapdeck-*/firmware/tapdeck/` to `main` builds all three boards, publishes the next
+Merging a change under `tapdeck-*/firmware/tapdeck/` to `main` builds both versions, publishes the next
 version under Releases (0.2.0, 0.2.1, ...) and puts it on the web site, where the apps find it. For another
 number, run Actions > Release by hand and type the version. Pull requests are only built.
 
 One-time setup: Settings > Pages > Build and deployment > Source: **GitHub Actions**.
 
-    tools/      check_shared.py keeps the files the three firmwares share the same (--copy copies them
-                from 2.8), pack_firmware.py and build_site.py are used by the workflows
-    site/       the web site (see below)
+`tools/check_shared.py` keeps the files the two firmwares share the same (`--copy` copies them from the Waveshare
+version). `tools/pack_firmware.py` and `tools/build_site.py` are used by the workflows. The web site's pages
+show the Waveshare version only; its installer has both boards.
 
 ## Web site
 
@@ -174,9 +178,8 @@ songs, their lengths and the address of the cover into the page. The cover itsel
 visitor's browser loads it from Apple. An album that cannot be looked up is shown without a cover.
 `--no-lookup` builds without asking Apple. To pin an edition, add `"apple": <album id>` to its entry.
 
-Two things differ from Fox One on purpose. The hero picture and the version tiles carry no scrim, because
-they are drawn on the page's own ground and no words lie on the device. And the three version tiles are one
-size, because the three versions are one body.
+One thing differs from Fox One on purpose: the hero picture carries no scrim, because it is drawn on the page's own
+ground and no words lie on the device.
 
 ---
 

@@ -46,9 +46,9 @@ FirmwareFeed feedWith(Uint8List file, {String? sum}) => FirmwareFeed(
             jsonEncode(<String, Object?>{
               'version': '0.2.1',
               'boards': <String, Object?>{
-                '2.8': <String, Object?>{
+                '3.5-waveshare': <String, Object?>{
                   'app': <String, Object?>{
-                    'file': 'tapdeck-2.8-app.bin',
+                    'file': 'tapdeck-3.5-waveshare-app.bin',
                     'size': file.length,
                     'sha256': sum ?? sha256.convert(file).toString(),
                   },
@@ -63,7 +63,7 @@ FirmwareFeed feedWith(Uint8List file, {String? sum}) => FirmwareFeed(
     );
 
 /// A file with the marks a real one has; [usb] puts the start of the USB file before it.
-Uint8List firmware({String board = '2.8', String version = '0.2.5', bool usb = false}) {
+Uint8List firmware({String board = '3.5-waveshare', String version = '0.2.5', bool usb = false}) {
   final BytesBuilder file = BytesBuilder();
   if (usb) {
     file.add(Uint8List(0x1000)..[0] = 0xE9);
@@ -91,10 +91,10 @@ void main() {
   test('a damaged download is refused', () async {
     final FirmwareFeed good = feedWith(image(5000));
     final FirmwareRelease release = await good.latest();
-    expect((await good.download(release, '2.8')).length, 5000);
-    await expectLater(good.download(release, '3.5-waveshare'), throwsA(isA<DeckException>()));
+    expect((await good.download(release, '3.5-waveshare')).length, 5000);
+    await expectLater(good.download(release, '9.9-other'), throwsA(isA<DeckException>()));
     final FirmwareFeed bad = feedWith(image(5000), sum: 'ff');
-    await expectLater(bad.download(await bad.latest(), '2.8'), throwsA(isA<DeckException>()));
+    await expectLater(bad.download(await bad.latest(), '3.5-waveshare'), throwsA(isA<DeckException>()));
   });
 
   test('an update over Wi-Fi carries the checksum and the marker header', () async {
@@ -138,8 +138,8 @@ void main() {
   });
 
   test('a firmware file says what it is', () {
-    final FirmwareImage good = FirmwareImage.parse(firmware(board: '3.5-waveshare', version: '0.0.0-dev'));
-    expect(good.board, '3.5-waveshare');
+    final FirmwareImage good = FirmwareImage.parse(firmware(board: '9.9-other', version: '0.0.0-dev'));
+    expect(good.board, '9.9-other');
     expect(good.version, '0.0.0-dev');
     expect(() => FirmwareImage.parse(firmware(usb: true)), refuses('-app.bin'));
     expect(() => FirmwareImage.parse(image(5000)), refuses('not a Tap Deck firmware'));
@@ -155,7 +155,7 @@ void main() {
       home: Scaffold(
         body: ListView(children: <Widget>[
           FirmwareSection(
-            board: '2.8',
+            board: '3.5-waveshare',
             version: '0.2.1',
             feed: feedWith(image(5000)),
             pick: () async => chosen,
@@ -172,10 +172,10 @@ void main() {
     // None chosen, one for another board, and one that is not wanted after all.
     await tester.tap(find.text('FROM A FILE'));
     await tester.pumpAndSettle();
-    chosen = firmware(board: '3.5-waveshare');
+    chosen = firmware(board: '9.9-other');
     await tester.tap(find.text('FROM A FILE'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('for the 3.5-waveshare board'), findsOneWidget);
+    expect(find.textContaining('for the 9.9-other board'), findsOneWidget);
     chosen = firmware();
     await tester.tap(find.text('FROM A FILE'));
     await tester.pumpAndSettle();
@@ -211,7 +211,7 @@ void main() {
           return http.Response('{"ok":true}', 200);
         }
         return http.Response(
-          '{"version":"$version","board":"2.8","ip":"192.168.1.57","room":{"name":"Kitchen"}}',
+          '{"version":"$version","board":"3.5-waveshare","ip":"192.168.1.57","room":{"name":"Kitchen"}}',
           200,
         );
       })),

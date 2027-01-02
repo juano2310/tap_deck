@@ -2,7 +2,7 @@
 
     python3 tools/site_images.py screens shots     # the firmware's idle screen; the renders; where things lie in them
     python3 tools/site_images.py encode            # sizes and formats for the web, and site/shots.json
-    python3 tools/site_images.py knob              # the picture of the volume knob
+    python3 tools/site_images.py knob back         # the picture of the volume knob, and the case from behind
     python3 tools/site_images.py fonts icons
 
 The pictures show the device with nothing on it. The page lays the album on top: what the screen shows and
@@ -11,8 +11,8 @@ shown and once with the screen and the card in flat colours, and from the second
 lie and how much of them the window and the ledge leave visible. Those numbers go into site/shots.json.
 
 Needs: make and a C++ compiler (the firmware's PC harness draws the screens), Pillow with AVIF and WebP,
-VTK, CadQuery (for the body with the volume knob), and the case meshes (run case.py and artwork.py in each
-version's case folder first). Should the drawing stop with "Illegal instruction", as Mesa's software
+VTK, CadQuery (for the body with the volume knob), and the case meshes (run case.py and artwork.py in the
+case folder first). Should the drawing stop with "Illegal instruction", as Mesa's software
 renderer does on some processors, set GALLIUM_OVERRIDE_CPU_CAPS=avx.
 """
 import json, os, subprocess, sys
@@ -26,7 +26,8 @@ sys.path.insert(0, HERE)
 WORK = os.environ.get("SITE_WORK", "/tmp/site/work")
 OUT = os.path.join(ROOT, "site", "img")
 PLANE = 1000.0                     # the page works in a plane this wide laid over each picture
-SCREEN = {"2.8": (480, 640), "3.5-lcdwiki": (480, 720), "3.5-waveshare": (480, 720)}   # the screen as the page draws it
+HOST = os.path.join(ROOT, "tapdeck-3.5-waveshare", "firmware", "host")
+SCREEN = (480, 720)                # the screen as the page draws it
 CARD = (540, 856)                  # the card as the page draws it
 TURNS = 6                          # pictures of the knob from one rib to the next: played round and round, it turns
 STEPS = 18                         # pictures of the card on its way to the ledge
@@ -46,20 +47,15 @@ def way_down():
     return out
 
 
-# name, version, finish, view, render size, lighting and camera, framing, widths on the web, quality.
+# name, finish, view, render size, lighting and camera, framing, widths on the web, quality.
 # knob: the body with the volume knob. turns: the knob is also shown being turned; the width of the picture those frames are cut from.
 # place: the picture shows a card being put down; where the hand starts, in mm towards the viewer, to the right, down
 SHOTS = [
-    dict(name="hero", version="3.5-waveshare", knob=True, turns=1440, view="hero", size=(2240, 1260), kw=dict(shift=(-0.36, 0.02), zoom=1.06, key=2.3, fill=2.0), widths=(960, 1440, 1920), q=58, place=(110, 50, 30)),
-    dict(name="hero-tall", version="3.5-waveshare", knob=True, turns=1080, view="hero", size=(1200, 1500), kw=dict(shift=(0.0, -0.34), zoom=0.8, key=2.3, fill=2.0),
+    dict(name="hero", knob=True, turns=1440, view="hero", size=(2240, 1260), kw=dict(shift=(-0.36, 0.02), zoom=1.06, key=2.3, fill=2.0), widths=(960, 1440, 1920), q=58, place=(110, 50, 30)),
+    dict(name="hero-tall", knob=True, turns=1080, view="hero", size=(1200, 1500), kw=dict(shift=(0.0, -0.34), zoom=0.8, key=2.3, fill=2.0),
          frame=("fit", 9 / 8, 0.05), out=(1080, 960), widths=(640, 1080), q=58, place=(110, 50, 30)),
-    dict(name="device", version="3.5-waveshare", knob=True, view="front", size=(2000, 1700), kw={}, frame=("crop", 0.012), widths=(800, 1200, 1800), q=60, place=(100, 40, 25)),
-    dict(name="version-28", view="left", size=(1600, 1360), kw=dict(key=2.0, fill=1.8), frame=("fit", 8 / 7, 0.04, "versions"), widths=(480, 900), q=58),
-    dict(name="version-35-lcdwiki", version="3.5-lcdwiki", view="left", size=(1600, 1360), kw=dict(key=2.0, fill=1.8),
-         frame=("fit", 8 / 7, 0.04, "versions"), widths=(480, 900), q=58),
-    dict(name="version-35-waveshare", version="3.5-waveshare", view="left", size=(1600, 1360), kw=dict(key=2.0, fill=1.8),
-         frame=("fit", 8 / 7, 0.04, "versions"), widths=(480, 900), q=58),
-    dict(name="case-white", version="3.5-waveshare", knob=True, finish="white", view="hero", size=(2240, 1260), kw=dict(zoom=1.15), frame=("fit", 16 / 9, 0.07), widths=(960, 1600), q=64),
+    dict(name="device", knob=True, view="front", size=(2000, 1700), kw={}, frame=("crop", 0.012), widths=(800, 1200, 1800), q=60, place=(100, 40, 25)),
+    dict(name="case-white", knob=True, finish="white", view="hero", size=(2240, 1260), kw=dict(zoom=1.15), frame=("fit", 16 / 9, 0.07), widths=(960, 1600), q=64),
 ]
 
 
@@ -71,15 +67,13 @@ def work(*p):
 
 # ---------------------------------------------------------------- the firmware's own idle screen
 def screens():
-    for version in ("2.8", "3.5-lcdwiki", "3.5-waveshare"):
-        folder = os.path.join(ROOT, "tapdeck-" + version, "firmware", "host")
-        subprocess.run(["make", "-s"], cwd=folder, check=True)
-        path = work("screen", version + "-idle")
-        subprocess.run([os.path.join(folder, "host"), "screen", path + ".ppm", "idle"], check=True)
-        Image.open(path + ".ppm").convert("RGB").save(path + ".png")
-        os.remove(path + ".ppm")
-        subprocess.run(["make", "-s", "clean"], cwd=folder, check=True)
-    print("idle screens drawn")
+    subprocess.run(["make", "-s"], cwd=HOST, check=True)
+    path = work("screen", "idle")
+    subprocess.run([os.path.join(HOST, "host"), "screen", path + ".ppm", "idle"], check=True)
+    Image.open(path + ".ppm").convert("RGB").save(path + ".png")
+    os.remove(path + ".ppm")
+    subprocess.run(["make", "-s", "clean"], cwd=HOST, check=True)
+    print("idle screen drawn")
 
 
 # ---------------------------------------------------------------- renders
@@ -88,11 +82,10 @@ def shots():
     flat = lambda rgb: Image.new("RGB", (8, 8), rgb)
     scenes = {}
     for sh in SHOTS:
-        version, finish = sh.get("version", "2.8"), sh.get("finish", "black")
-        which = (version, finish, sh.get("knob", False))
+        which = (sh.get("finish", "black"), sh.get("knob", False))
         s = scenes.get(which) or scenes.setdefault(which, site_render.Scene(*which))
         C = s.C
-        idle = Image.open(work("screen", version + "-idle.png"))
+        idle = Image.open(work("screen", "idle.png"))
         s.render(work("render", sh["name"] + ".png"), sh["view"], [s.screen(idle)], size=sh["size"], **sh["kw"])
         if "turns" in sh:
             import volume_knob
@@ -136,11 +129,11 @@ def bbox(im, tol=6):
     return int(xs[0]), int(ys[0]), int(xs[-1]) + 1, int(ys[-1]) + 1
 
 
-def frame(im, how, box=None):
+def frame(im, how):
     """the picture as the page shows it, and how a point of the render moves into it: (scale, shift x, shift y)"""
     if how is None:
         return im, (1.0, 0.0, 0.0)
-    x0, y0, x1, y1 = box or bbox(im)
+    x0, y0, x1, y1 = bbox(im)
     if how[0] == "crop":                                   # cut close to the subject
         pad = round(how[1] * im.width)
         return im.crop((x0 - pad, y0 - pad, x1 + pad, y1 + pad)), (1.0, -(x0 - pad), -(y0 - pad))
@@ -208,17 +201,10 @@ def encode():
             os.remove(os.path.join(OUT, old))
     R = lambda n: Image.open(work("render", n)).convert("RGB")
     raw = {sh["name"]: R(sh["name"] + ".png") for sh in SHOTS}
-    groups = {}
-    for sh in SHOTS:                                                           # pictures to compare are cut the same way
-        how = sh.get("frame")
-        if how and len(how) > 3:
-            b = bbox(raw[sh["name"]])
-            g = groups.get(how[3], b)
-            groups[how[3]] = (min(g[0], b[0]), min(g[1], b[1]), max(g[2], b[2]), max(g[3], b[3]))
     out = {}
     for sh in SHOTS:
         name, how = sh["name"], sh.get("frame")
-        im, (k, dx, dy) = frame(raw[name], how, groups.get(how[3]) if how and len(how) > 3 else None)
+        im, (k, dx, dy) = frame(raw[name], how)
         if "out" in sh:
             k = sh["out"][0] / im.width
             im = im.resize(sh["out"], Image.LANCZOS)
@@ -231,9 +217,8 @@ def encode():
         m = np.asarray(R(name + "-mask.png")).astype(np.int16)
         screen_mask = (m[..., 0] > 170) & (m[..., 1] < 90) & (m[..., 2] > 170)
         card_mask = (m[..., 1] > 170) & (m[..., 0] < 90) & (m[..., 2] < 90)
-        version = sh.get("version", "2.8")
-        out[name] = dict(ratio=[im.width, im.height], kind="28" if version == "2.8" else "35", light=sh.get("finish") == "white",
-                         screen=layer(px(corners["screen"]), screen_mask, SCREEN[version], to_plane),
+        out[name] = dict(ratio=[im.width, im.height], light=sh.get("finish") == "white",
+                         screen=layer(px(corners["screen"]), screen_mask, SCREEN, to_plane),
                          card=layer(px(corners["card"]), card_mask, CARD, to_plane))
         if "way" in corners:                                   # each step: where the card lies, and how much of its foot the ledge hides by then
             rect = [(0, 0), (CARD[0], 0), (CARD[0], CARD[1]), (0, CARD[1])]
@@ -245,9 +230,6 @@ def encode():
             out[name]["knob"] = turning(sh, raw[name], how)
         print("%-22s %4d x %-4d  screen cut %s  card cut %s" % (name, im.width, im.height, out[name]["screen"]["cut"], out[name]["card"]["cut"]))
     json.dump(out, open(os.path.join(ROOT, "site", "shots.json"), "w", newline="\n"), indent=1)
-    if os.path.exists(work("render", "back.png")):
-        im, _ = frame(R("back.png"), ("fit", 16 / 9, 0.09))
-        save(im, "case-back", (960, 1600), quality=60)
     total = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(OUT) for f in fs)
     print("site/img: %d files, %.1f MB" % (sum(len(fs) for _, _, fs in os.walk(OUT)), total / 1e6))
 
@@ -256,12 +238,11 @@ def knob_shot():
     """the device with the volume knob, while it is turned: the firmware's own volume screen, and the demo album"""
     import site_render
     demo = os.path.join(ROOT, "assets", "demo")
-    folder = os.path.join(ROOT, "tapdeck-3.5-waveshare", "firmware", "host")
-    subprocess.run(["make", "-s"], cwd=folder, check=True)
+    subprocess.run(["make", "-s"], cwd=HOST, check=True)
     path = work("screen", "volume.ppm")
-    subprocess.run([os.path.join(folder, "host"), "screen", path, "volume", os.path.join(demo, "cover.jpg"), "Harbour Lights", "Demo", "Demo", "80", "230"], check=True)
-    subprocess.run(["make", "-s", "clean"], cwd=folder, check=True)
-    s = site_render.Scene("3.5-waveshare", "black", True)
+    subprocess.run([os.path.join(HOST, "host"), "screen", path, "volume", os.path.join(demo, "cover.jpg"), "Harbour Lights", "Demo", "Demo", "80", "230"], check=True)
+    subprocess.run(["make", "-s", "clean"], cwd=HOST, check=True)
+    s = site_render.Scene("black", True)
     C = s.C
     f = (C.BODY_W / 2 + 8, C.BODY_D / 2 - 6, C.Z_TOP / 2 - 2)
     s.render(work("render", "knob.png"), dict(pos=(f[0] + 330, f[1] - 370, f[2] + 190), focal=f, angle=21),
@@ -276,8 +257,10 @@ def knob():
 def back():
     """the case from behind (no album in this one)"""
     import site_render
-    s = site_render.Scene("2.8", "black")
+    s = site_render.Scene("black")
     s.render(work("render", "back.png"), "back", [], size=(2240, 1260), zoom=1.1, key=1.0, fill=5.0)
+    im, _ = frame(Image.open(work("render", "back.png")).convert("RGB"), ("fit", 16 / 9, 0.09))
+    save(im, "case-back", (960, 1600), quality=60)
 
 
 def fonts():

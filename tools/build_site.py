@@ -97,8 +97,8 @@ for name in ("albums.json", "shots.json"):                      # both are writt
 
 
 # ---- firmware: the latest release for the apps and devices, and in parts for the USB installer
-BOARDS = {"2.8": ("2.8 inch", "NiceMCU-32S-DEV, ESP32"), "3.5-lcdwiki": ("3.5 inch, LCDwiki", "ES3C35P, ESP32-S3"),
-          "3.5-waveshare": ("3.5 inch, Waveshare", "ESP32-S3-Touch-LCD-3.5")}
+BOARDS = {"3.5-waveshare": ("Waveshare 3.5 inch", "ESP32-S3-Touch-LCD-3.5"),       # the installer lists them in this order
+          "3.5-lcdwiki": ("LCDwiki 3.5 inch", "ES3C35P")}
 # The flashing library. One version, checked against the hash the npm registry gives for it.
 ESPTOOL_JS = {"version": "0.6.1",
               "integrity": "sha512-WNgQTfaEIgHyEiT56pI5v7Tq6Pzjc2XaibLxAtWY4v3zE2Ofk5ImkJY5foEUr0JrdkfHWf6rNizAewN4/kSpHw=="}
@@ -134,6 +134,7 @@ else:
     firmware, install = out / "firmware", out / "install"
     firmware.mkdir(parents=True, exist_ok=True)
     info = json.loads((release / "manifest.json").read_text())
+    info["boards"] = {board: info["boards"][board] for board in BOARDS if board in info["boards"]}       # releases up to January 2027 also hold a 2.8 inch one
     for board, b in info["boards"].items():
         for kind in ("app", "full"):
             data = (release / b[kind]["file"]).read_bytes()
@@ -142,17 +143,16 @@ else:
             (firmware / b[kind]["file"]).write_bytes(data)
         # The full image in parts, leaving out 0x9000 to 0xe000 where the settings are, so installing over
         # an older version keeps them unless the user asks to erase everything first.
-        start = 0x1000 if b["chip"] == "ESP32" else 0
         parts = []
-        for name, title, begin, end in (("boot", "Bootloader", start, 0x8000), ("partitions", "Partition table", 0x8000, 0x9000),
+        for name, title, begin, end in (("boot", "Bootloader", 0, 0x8000), ("partitions", "Partition table", 0x8000, 0x9000),
                                         ("slot", "Start slot", 0xE000, 0x10000), ("app", "Firmware", 0x10000, len(data))):
             file = f"tapdeck-{board}-{name}.part.bin"
             piece = data[begin:end]
             (install / file).write_bytes(piece)
             parts.append({"path": file, "offset": begin, "size": len(piece), "sha256": hashlib.sha256(piece).hexdigest(), "title": title})
-        name, detail = BOARDS.get(board, (board, b["chip"]))
+        name, detail = BOARDS[board]
         installer["boards"].append({"id": board, "name": name, "detail": detail, "chip": b["chip"], "flashEnd": len(data), "parts": parts})
-    shutil.copyfile(release / "manifest.json", firmware / "manifest.json")
+    (firmware / "manifest.json").write_text(json.dumps(info, indent=2) + "\n")
     installer.update(available=True, version=info["version"])
     try:
         installer["esptool"] = base + vendor_esptool()

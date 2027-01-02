@@ -64,41 +64,27 @@ img, picture { display: block; max-width: 100%; }
 @media (prefers-reduced-motion: reduce) { .shot__layer, .shot__layer.is-on { transition: none; } }
 
 /* The playing screen, drawn as the firmware draws it. One firmware pixel is --px. */
-.scr { container-type: inline-size; display: block; position: relative; width: 100%; aspect-ratio: 240 / 320; background: #000; color: #fff; font-family: var(--font-sans); --px: calc(100cqw / 240); }
+.scr { container-type: inline-size; display: block; position: relative; width: 100%; aspect-ratio: 320 / 480; background: #000; color: #fff; font-family: var(--font-sans); --px: calc(100cqw / 320); }
 .scr > * { position: absolute; margin: 0; }
-.scr__cover { left: calc(24 * var(--px)); top: calc(8 * var(--px)); width: calc(192 * var(--px)); height: calc(192 * var(--px)); background: #141413; }
+.scr__cover { left: 0; top: 0; width: 100%; height: calc(320 * var(--px)); background: #282820; }
 .scr__cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.scr__bar { left: 0; right: 0; top: calc(208 * var(--px)); height: calc(3 * var(--px)); background: #63615a; }
+.scr__bar { left: 0; right: 0; top: calc(320 * var(--px)); height: calc(3 * var(--px)); background: #484840; }
 .scr__bar > i { display: block; width: var(--at, 38%); height: 100%; background: #fff; }
-.scr__title, .scr__artist, .scr__album { left: calc(12 * var(--px)); right: calc(8 * var(--px)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
-.scr__title { top: calc(212.5 * var(--px)); font-size: calc(16.5 * var(--px)); font-weight: 700; }
-.scr__artist { top: calc(232.5 * var(--px)); font-size: calc(14.5 * var(--px)); }
-.scr__album { top: calc(250.5 * var(--px)); font-size: calc(14.5 * var(--px)); color: #c4bfbb; }
-.scr__keys { left: 0; right: 0; top: calc(271 * var(--px)); bottom: 0; display: grid; grid-template-columns: repeat(3, 1fr); border-top: calc(1 * var(--px)) solid #63615a; }
-.scr__key { display: grid; place-items: center; padding: 0; border: 0; border-radius: 0; background: none; color: #fff; font: 700 calc(11.5 * var(--px)) / 1 var(--font-sans); letter-spacing: 0.09em; cursor: pointer; }
-.scr__key + .scr__key { border-left: calc(1 * var(--px)) solid #63615a; }
-.scr__key svg { display: block; width: calc(8 * var(--px)); height: calc(13 * var(--px)); fill: none; stroke: currentColor; stroke-width: 2.6; }
-.fox .scr__key:focus-visible { outline: calc(2 * var(--px)) solid #fff; outline-offset: calc(-4 * var(--px)); }
-/* The 3.5 inch screens, 320 by 480, have their own look: the cover from edge to edge, the words under it, round keys */
-.scr--35 { aspect-ratio: 320 / 480; --px: calc(100cqw / 320); }
-.scr--35 .scr__cover { left: 0; top: 0; width: 100%; height: calc(320 * var(--px)); background: #282820; }
-.scr--35 .scr__bar { top: calc(320 * var(--px)); height: calc(3 * var(--px)); background: #484840; }
 .scr__words { left: calc(20 * var(--px)); right: calc(20 * var(--px)); top: calc(338 * var(--px)); line-height: calc(25 * var(--px)); }
 .scr__words--two { top: calc(331 * var(--px)); }
-.scr__words > * { position: static; display: block; line-height: inherit; }
-.scr--35 .scr__title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-wrap: balance; font-size: calc(21 * var(--px)); font-weight: 500; letter-spacing: -0.01em; }
-.scr__by { margin-top: calc(2 * var(--px)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: calc(16 * var(--px)); font-weight: 500; color: #b0b0a8; }
+.scr__title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis; text-wrap: balance; font-size: calc(21 * var(--px)); font-weight: 500; letter-spacing: -0.01em; }
+.scr__by { display: block; margin-top: calc(2 * var(--px)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: calc(16 * var(--px)); font-weight: 500; color: #b0b0a8; }
 .scr__volume { display: none; left: calc(18 * var(--px)); right: calc(20 * var(--px)); top: calc(323 * var(--px)); height: calc(85 * var(--px)); align-items: center; justify-content: space-between; color: #fff; font-size: calc(60 * var(--px)); font-weight: 500; letter-spacing: -0.025em; line-height: 1; font-feature-settings: "tnum"; }
-.scr__volume svg { width: calc(28 * var(--px)); height: calc(28 * var(--px)); color: #b0b0a8; }
 .scr--volume .scr__volume { display: flex; }
 .scr--volume .scr__words { visibility: hidden; }
-.scr--35 .scr__keys { top: calc(408 * var(--px)); border-top: 0; grid-template-columns: 2fr 1fr 2fr; }
-.scr--35 .scr__key + .scr__key { border-left: 0; }
-.scr--35 .scr__key svg, .scr__volume svg { fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
-.scr--35 .scr__key svg { width: calc(28 * var(--px)); height: calc(28 * var(--px)); }
-.scr--35 .scr__key:nth-child(2) { place-self: center; width: calc(52 * var(--px)); height: calc(52 * var(--px)); border-radius: 50%; background: #fff; color: #000; }
-.scr--35 .scr__key:nth-child(2):active { background: #b0b0a8; }
-.fox .scr--35 .scr__key:nth-child(2):focus-visible { outline-offset: calc(3 * var(--px)); }
+.scr__keys { left: 0; right: 0; top: calc(408 * var(--px)); bottom: 0; display: grid; grid-template-columns: 2fr 1fr 2fr; }
+.scr__key { display: grid; place-items: center; padding: 0; border: 0; border-radius: 0; background: none; color: #fff; cursor: pointer; }
+.scr__key svg, .scr__volume svg { display: block; width: calc(28 * var(--px)); height: calc(28 * var(--px)); fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.scr__volume svg { color: #b0b0a8; }
+.scr__key:nth-child(2) { place-self: center; width: calc(52 * var(--px)); height: calc(52 * var(--px)); border-radius: 50%; background: #fff; color: #000; }
+.scr__key:nth-child(2):active { background: #b0b0a8; }
+.fox .scr__key:focus-visible { outline: calc(2 * var(--px)) solid #fff; outline-offset: calc(-4 * var(--px)); }
+.fox .scr__key:nth-child(2):focus-visible { outline-offset: calc(3 * var(--px)); }
 /* The knob while it is turned: six pictures from one rib to the next, over the still one */
 .shot__knob { display: block; position: absolute; visibility: hidden; background-size: 600% 100%; }
 .shot__knob.is-turning { visibility: visible; animation: knob-turn 0.24s steps(6) infinite; }
@@ -202,13 +188,6 @@ img, picture { display: block; max-width: 100%; }
 
 /* Versions: three tiles of one size, because the three are one body. The picture stands over the name and
    carries no scrim, for the same reason as the hero. */
-.fox ul.fox-tiles { grid-auto-rows: auto; gap: var(--fox-space-5); padding: var(--fox-space-5) var(--fox-space-5) var(--fox-space-7); }
-.fox-tiles > li { display: flex; }
-.fox .tile--version { flex: 1 1 auto; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; padding: 0; }
-.tile--version > .fox-media { position: relative; inset: auto; background: var(--fox-bg); }
-.tile__caption { display: flex; justify-content: space-between; gap: var(--fox-space-3); padding-top: var(--fox-space-4); border-top: var(--fox-hairline) solid var(--fox-line); }
-.tile--version > .fox-status { margin-top: var(--fox-space-2); white-space: normal; }
-@media (max-width: 719px) { .fox ul.fox-tiles { gap: var(--fox-space-6); } }
 
 /* A list of facts: a legend on the left, data on the right, each row closed by a rule */
 .spec > div { display: grid; grid-template-columns: minmax(120px, 220px) 1fr; gap: var(--fox-space-5); align-items: baseline; padding: var(--fox-space-4) var(--fox-space-5); border-bottom: var(--fox-hairline) solid var(--fox-line); }

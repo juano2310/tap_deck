@@ -1,8 +1,7 @@
-"""Tap Deck 3.5 case - parametric CadQuery model for the Waveshare ESP32-S3-Touch-LCD-3.5.
+"""Tap Deck case - parametric CadQuery model, for the Waveshare ESP32-S3-Touch-LCD-3.5.
 
-Only the face plate is new, with two small brackets that hold the display. The body and card ledge are the 2.8" version's own prints
-(../../tapdeck-2.8/case/out): this file models them too, to check the fit, and compares its body
-with that one. To change the body, change it there and here.
+Body, face plate, card ledge and the two small brackets that hold the display. volume_knob.py makes the body with a
+volume knob out of this one.
 
 Parts
   body        wedge shell with rounded corners, prints standing on its floor, no supports
@@ -41,8 +40,8 @@ LEDGE = 2.0            # how far the frame reaches behind the plate edge
 LEDGE_T = 2.4          # thickness of that ledge
 
 PLATE_T = 3.0
-MARGIN = 16.0          # card to right edge. The plate, body, and card ledge are the 2.8" version's own
-TOP_MARGIN = 22.0      # plate top to the top of a card on the 2.8" plate. Here the card sits higher: see CARD_V1
+MARGIN = 16.0          # card to right edge
+TOP_MARGIN = 22.0      # sets the height of the plate. The card sits a little higher: see CARD_V1
 
 # Waveshare ESP32-S3-Touch-LCD-3.5, from the maker's drawing and 3D model
 # (github.com/waveshareteam/ESP32-S3-Touch-LCD-3.5, hardware/mechanical).
@@ -60,7 +59,7 @@ WIN_MARGIN = 0.5                 # window is this much larger than the lit area
 GLASS_TOP_V = 109.6              # top of the glass on the plate: bracket posts go above and below it
 BRACKET_T = 2.4
 BRACKET_X, BRACKET_Y = 13.0, 49.72            # its two plate screws, from the middle of the module
-BASE_AA_W = 43.2                 # lit width of the 2.8" screen: it set the size of the body, which is shared
+BASE_AA_W = 43.2                 # sets the width of the plate and the body, and the card's place on them
 WIN_LAND = 1.6                   # plate thickness left at the window
 GLASS_CLEAR = 0.4
 GLASS_SLACK = 0.12
@@ -127,7 +126,7 @@ CLAMP_LEN = 6.0          # clamp screw M3 x 6, up through the base into the tunn
 CLAMP_HEAD_D, CLAMP_HEAD_DEPTH = 6.2, 3.2   # recess for its pan head in the base
 CLAMP_IN = 10.0          # how far in from the back face it sits (the barrel must reach past this)
 SOCKET_SIDE = 5.0        # plastic each side of it
-SOCKET_X = 32.055        # where the 2.8" body has it; this board's port is 9 mm further right.
+SOCKET_X = 32.055        # the board's port is 9 mm further right.
                          # A number puts it that many mm from the left side (BODY_W / 2 centres it).
 PLUG_HEAD = (11.0, 6.5, 20.0)   # plug head: width, reach out of the port, how far it stands off the board
 PLUG_ROOM = (14.0, 8.5, 24.0)   # the room Open Clock's pocket leaves around it
@@ -151,7 +150,7 @@ AA_V1 = GLASS_TOP_V - AA_TOP
 AA_V0 = AA_V1 - AA_H
 CARD_V1 = AA_V1                    # the top of a resting card is level with the top of the screen image.
                                    # The screen cannot come down to the card (its USB plug needs the room under it),
-                                   # so the card ledge and the reader sit this much higher than on the 2.8" plate:
+                                   # so the card ledge and the reader sit this much above the plate's lower margin:
 CARD_RAISE = CARD_V1 - (PLATE_H - TOP_MARGIN)
 CARD_V0 = CARD_V1 - CARD_H
 RAIL_V0 = BOTTOM_MARGIN + CARD_RAISE
@@ -823,6 +822,14 @@ def main():
     kw = dict(tolerance=0.02, angularTolerance=0.1)
     sx = socket_x()
     exp(print_side_up(plate), os.path.join(out, "face_plate.stl"), **kw)
+    half = COUPLER_W / 2 + COUPLER_CLEAR + SOCKET_SIDE + 3
+    sample = make_body(feet=False).intersect(box(sx - half, sx + half, BODY_D - SOCKET_LEN - 3, BODY_D + 1, -1, SOCKET_TOP + 3))
+    exp(sample.translate((-(sx - half), -(BODY_D - SOCKET_LEN - 3), 0)), os.path.join(out, "usb_socket_test.stl"), **kw)
+    exp(body, os.path.join(out, "body.stl"), **kw)
+    exp(body, os.path.join(out, "body.step"))
+    rail_print = rail.rotate((0, 0, 0), (1, 0, 0), 180).translate((-RAIL_U0, RAIL_V1 + RAIL_LIP, RAIL_W_OUT))
+    exp(rail_print, os.path.join(out, "card_rail.stl"), **kw)
+    exp(rail_print, os.path.join(out, "card_rail.step"))
     flat = make_bracket().translate((28.0, -32.6, 0))
     exp(flat, os.path.join(out, "bracket.stl"), **kw)
     exp(flat, os.path.join(out, "bracket.step"))
@@ -831,11 +838,7 @@ def main():
     # a print mesh with a gap in it slices badly, so that counts as a failure too
     try:
         import trimesh
-        shared = trimesh.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tapdeck-2.8", "case", "out", "body.stl"))
-        same = abs(shared.volume - body.val().Volume()) < 60 and all(abs(shared.extents[i] - v) < 0.05 for i, v in enumerate((BODY_W, BODY_D, Z_TOP)))
-        bad += not same
-        print("  body is the 2.8 inch version's %-7s %s" % ("", "ok" if same else "PROBLEM"))
-        for name in ("face_plate", "bracket"):
+        for name in ("body", "face_plate", "bracket", "card_rail", "usb_socket_test"):
             m = trimesh.load(os.path.join(out, name + ".stl"))
             closed = m.is_watertight and len(m.split(only_watertight=False)) == 1
             bad += not closed
@@ -847,7 +850,7 @@ def main():
     try:
         import trimesh, printcheck
         print("Printing without supports (walls may lean %.0f degrees, bridges up to %.0f mm)" % (printcheck.MAX_OVERHANG, 2 * printcheck.MAX_REACH))
-        for name, h in (("face_plate", 0.2), ("bracket", 0.2)):
+        for name, h in (("body", 0.16), ("face_plate", 0.2), ("bracket", 0.2), ("card_rail", 0.2), ("usb_socket_test", 0.16)):
             bad += printcheck.report(name + ".stl", printcheck.check(trimesh.load(os.path.join(out, name + ".stl")), h))
     except ImportError:
         print("  (trimesh or shapely not installed: parts not checked for unsupported layers)")
@@ -857,9 +860,10 @@ def main():
     asm.add(place(plate), name="face_plate", color=cq.Color(0.06, 0.06, 0.06))
     asm.add(place(rail), name="card_rail", color=cq.Color(0.06, 0.06, 0.06))
     asm.add(place(pcb.union(glass)), name="display_board_ref", color=cq.Color(0.1, 0.2, 0.4))
+    asm.add(place(brackets), name="display_brackets", color=cq.Color(0.06, 0.06, 0.06))
     asm.add(place(nfc), name="pn532_ref", color=cq.Color(0.6, 0.1, 0.1))
     asm.add(place(card), name="card_ref", color=cq.Color(0.9, 0.9, 0.88))
-    asm.save(os.path.join(out, "tapdeck35_waveshare_assembly.step"))
+    asm.save(os.path.join(out, "tapdeck_assembly.step"))
 
     # placed meshes for the renders
     placed = os.path.join(out, "placed")

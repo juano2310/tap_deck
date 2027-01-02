@@ -1,7 +1,7 @@
 # Tap Deck 3.5, LCDwiki board
 
-The same Tap Deck with a 3.5" screen, in the same body. Only the display board and the face plate
-change. Commands and paths here start from this folder.
+The [Tap Deck](../tapdeck-3.5-waveshare/README.md) with another 3.5" board, in the same body. Only the display board
+and the face plate change. Commands and paths here start from this folder.
 
 ![The device](docs/img/hero.png)
 
@@ -19,25 +19,25 @@ Check that the listing says ST77922. Boards with another display chip need anoth
 | Part | File |
 |---|---|
 | Face plate | `case/out/3mf/tapdeck35-lcdwiki-face-plate.3mf`, or `case/out/face_plate.stl`, front face down, no supports |
-| Body | `../tapdeck-2.8/case/out/3mf/tapdeck-body.3mf` |
-| Card ledge | `../tapdeck-2.8/case/out/card_rail.stl` |
-
-A body that takes the plate with nine small teeth is the right one. The first body, with one long
-slot along the top, does not fit.
+| Body | `../tapdeck-3.5-waveshare/case/out/3mf/tapdeck-body.3mf` |
+| Card ledge | `../tapdeck-3.5-waveshare/case/out/card_rail.stl`, front face down. The 3MF with the ledge in it also has the other board's face plate |
 
 UV artwork for this plate is in `case/out/uv/`; how to print it is in the
-[2.8" README](../tapdeck-2.8/README.md). Its origin and page size are the same.
+[build guide](../tapdeck-3.5-waveshare/README.md#uv-printing-the-face-plate). Its origin and page size are the same.
 
 The top of a resting card is level with the top of the screen image. The screen cannot sit lower,
-because the USB plug needs the room under the board, so on this plate the card ledge and the reader
-sit 4.7 mm higher than on the 2.8" plate. The ledge itself is the same part.
+because the USB plug needs the room under the board, so the card ledge and the reader sit 2.6 mm higher than on the
+Waveshare plate. The ledge itself is the same part.
 
-For a volume knob on the side, print the other body: see [Volume knob](../tapdeck-2.8/README.md#volume-knob-optional).
+For a volume knob on the side, print the other body: see [Volume knob](../tapdeck-3.5-waveshare/README.md#volume-knob-optional).
+Its cable comes from the connector marked I2C, see below.
 
 ## Differences when building it
 
-Screws, feet, reader, cards and assembly are as in the [2.8" README](../tapdeck-2.8/README.md), except:
+Feet, reader, cards and assembly are as in the [build guide](../tapdeck-3.5-waveshare/README.md), except:
 
+- **The display needs no brackets and no M2 screws.** Lay it face down in the back of the face plate, USB-C at the
+  bottom, and screw it to the four bosses through its own corner holes with four M3 x 6.
 - **USB ribbon: 7.5 to 15 cm, 10 cm is the easy choice.** 5 cm is too short. The port is in the middle
   of the board's short side, 9 mm to the right of the socket, so the ribbon runs a little sideways.
 - **The plug has little room below it:** about 1 mm to the floor with a 20 mm plug head, a size
@@ -57,9 +57,12 @@ Screws, feet, reader, cards and assembly are as in the [2.8" README](../tapdeck-
 
 ## Firmware
 
+Install it from https://juano2310.github.io/tap_deck/install/ in Chrome or Edge, where this board is called
+**LCDwiki 3.5 inch**, or with the board on USB (PowerShell):
+
     powershell -ExecutionPolicy Bypass -File firmware\flash.ps1
 
-This installs the latest release; `-Local` takes the image in `firmware/build`. Updates after that go over
+The script installs the latest release; `-Local` takes the image in `firmware/build`. Updates after that go over
 Wi-Fi or Bluetooth: see [Firmware updates](../README.md#firmware-updates). Building it needs the library
 NimBLE-Arduino 2.6.1.
 
@@ -76,14 +79,14 @@ To build it: arduino-cli, or Arduino IDE 2 with the same choices, and the esp32 
     arduino-cli compile --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,FlashMode=qio,PartitionScheme=app3M_fat9M_16MB,USBMode=hwcdc,CDCOnBoot=cdc" firmware\tapdeck
 
 `board.cpp`, `board.h`, `config.h`, `panel_init.h`, the layout in `ui.cpp`, the font sizes and the bus
-lock in `nfc.cpp` belong to this board. The other files are copies of the 2.8" version's: make a fix
+lock in `nfc.cpp` belong to this board. The other files are copies of the Waveshare version's: make a fix
 there and run `python tools/check_shared.py --copy`.
 
 ### Screens
 
 ![Screens](docs/img/screens.png)
 
-Drawn by the firmware's own drawing code, compiled for the PC. This is the design of both 3.5" versions; the 2.8" has its own.
+Drawn by the firmware's own drawing code, compiled for the PC. Both versions have the same design.
 
 Every screen but the room list is laid out like a printed card: a square picture from edge to edge, and a black
 panel under it with the words.
@@ -103,7 +106,7 @@ them at once, and the speaker follows half a second after the last tap. Text siz
 
 ## What has been checked, and what has not
 
-Checked on a PC: the plate and board fit the 2.8" body with nothing touching, also on the way in; the
+Checked on a PC: the plate and board fit the body with nothing touching, also on the way in; the
 plate prints without supports, in the STL and in Bambu Studio's toolpaths; the link and card tests
 pass; the firmware compiles (54 % of the program space).
 
