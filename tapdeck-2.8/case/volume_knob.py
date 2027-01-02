@@ -6,6 +6,7 @@ else (face plate, card ledge, display brackets) stays as it is.
 The board is Adafruit's I2C rotary encoder breakout, product 5880 (encoder fitted) or 4991 (without).
 Its size and holes are from Adafruit's board file, github.com/adafruit/Adafruit-I2C-QT-Rotary-Encoder-PCB.
 It is held by its own four holes, so the encoder's threaded neck and nut are not needed.
+For Arduino's Modulino Knob see volume_knob_modulino.py.
 
 Run:  python3 volume_knob.py     -> out/body_volume_knob.*, out/volume_knob_15.*, out/volume_knob_20.*
 """
@@ -86,32 +87,49 @@ def posts():
     return all_
 
 
-def make_body():
-    b = case.make_body().union(posts())
-    b = b.cut(across(KNOB_Y, KNOB_Z, SHAFT_HOLE, WALL_IN - 0.01, case.BODY_W + 1))
-    ease = (cq.Workplane("YZ").center(KNOB_Y, KNOB_Z).circle(SHAFT_HOLE / 2).workplane(offset=0.6)
-            .circle(SHAFT_HOLE / 2 + 0.6).loft().translate((case.BODY_W - 0.6, 0, 0)))
+def body_with(the_posts, hole):
+    b = case.make_body().union(the_posts)
+    b = b.cut(across(KNOB_Y, KNOB_Z, hole, WALL_IN - 0.01, case.BODY_W + 1))
+    ease = (cq.Workplane("YZ").center(KNOB_Y, KNOB_Z).circle(hole / 2).workplane(offset=0.6)
+            .circle(hole / 2 + 0.6).loft().translate((case.BODY_W - 0.6, 0, 0)))
     return b.cut(ease)
 
 
+def make_body():
+    return body_with(posts(), SHAFT_HOLE)
+
+
 def make_knob(shaft):
-    """`shaft`: how far the shaft stands out of the encoder's body. Prints top down; z = 0 is the
-    side that faces the wall."""
-    reach = shaft - (STANDOFF - ENC_H) - case.WALL - KNOB_GAP      # how much of the shaft is inside the knob
+    """`shaft`: how far the shaft stands out of the encoder's body."""
+    return knob_shape(shaft - (STANDOFF - ENC_H) - case.WALL - KNOB_GAP, NECK_ROOM[1])
+
+
+def knob_shape(reach, neck, flat=60.0, skirt=0.0):
+    """`reach`: how much of the shaft is inside the knob. `neck`: how deep the hollow for the encoder's neck is.
+    `flat`: how long the flat at the end of the shaft is. `skirt`: how much further than the inside the rim goes
+    towards the wall. Prints top down; z = 0 is the side of the inside that faces the wall."""
     h = reach + KNOB_TOP
     k = cq.Workplane("XY").circle(KNOB_D / 2).extrude(h)
     k = k.faces(">Z").edges().chamfer(1.2).faces("<Z").edges().chamfer(0.5)
     groove = cq.Workplane("XY").polarArray(KNOB_D / 2 + 0.25, 0, 360, RIBS).circle(0.6).extrude(h - 2.4).translate((0, 0, -0.01))
     k = k.cut(groove)
-    k = k.cut(cq.Workplane("XY").circle(NECK_ROOM[0] / 2).extrude(NECK_ROOM[1]))
+    k = k.cut(cq.Workplane("XY").circle(NECK_ROOM[0] / 2).extrude(neck))
     # a ring-shaped hollow keeps the knob light and leaves a sleeve round the shaft
     ring = cq.Workplane("XY").circle(KNOB_D / 2 - 2.8).circle(NECK_ROOM[0] / 2 + 1.6).extrude(h - 3.0)
     k = k.cut(ring)
     bore = cq.Workplane("XY").circle(SHAFT_D / 2).extrude(reach)
-    bore = bore.cut(cq.Workplane("XY").box(10, 10, 60, centered=(True, False, True)).translate((0, SHAFT_FLAT - SHAFT_D / 2, 0)))
+    bore = bore.cut(cq.Workplane("XY").box(10, 10, 60, centered=(True, False, False)).translate((0, SHAFT_FLAT - SHAFT_D / 2, reach - flat)))
     k = k.cut(bore)
-    cone = cq.Workplane("XY").workplane(offset=NECK_ROOM[1] - 0.01).circle(SHAFT_D / 2 + 0.7).workplane(offset=0.8).circle(SHAFT_D / 2 - 0.1).loft()
-    return k.cut(cone)
+    cone = cq.Workplane("XY").workplane(offset=neck - 0.01).circle(SHAFT_D / 2 + 0.7).workplane(offset=0.8).circle(SHAFT_D / 2 - 0.1).loft()
+    k = k.cut(cone)
+    if not skirt:
+        return k
+    # the same inside, in a longer rim with a finer bevel
+    rim = KNOB_D / 2 - 2.8
+    out = cq.Workplane("XY").circle(KNOB_D / 2).extrude(h + skirt).faces(">Z").edges().chamfer(1.2).faces("<Z").edges().chamfer(0.2)
+    out = out.cut(cq.Workplane("XY").polarArray(KNOB_D / 2 + 0.25, 0, 360, RIBS).circle(0.6).extrude(h - 2.4 + skirt).translate((0, 0, -0.01)))
+    out = out.translate((0, 0, -skirt)).cut(cq.Workplane("XY").circle(rim).extrude(h - 0.5 + skirt).translate((0, 0, -skirt)))
+    return out.union(k.intersect(cq.Workplane("XY").circle(rim).extrude(h - 0.5)))
 
 
 def placed_knob(k):

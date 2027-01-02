@@ -82,22 +82,43 @@ A knob on the right side: turn it for the volume, press it for the [menu](#menu)
 and replaces only the body, so the face plate and the card ledge stay as they are. A group of rooms is turned up
 and down together. The firmware finds the knob by itself.
 
-The knob is 36 mm across and stands 15 mm off the side.
+The knob is 36 mm across and stands 13 to 15 mm off the side. Two encoder boards fit, each with its own body and
+knob. The firmware tells them apart. The parts for the Modulino Knob have been printed and fit; those for
+Adafruit's board have not been printed yet.
+
+**Adafruit I2C rotary encoder breakout**
 
 | Qty | Part | Notes |
 |---|---|---|
-| 1 | Adafruit I2C rotary encoder breakout, product 5880 | The one with the encoder fitted. Product 4991 is the same board without it |
+| 1 | Adafruit product 5880 | The one with the encoder fitted. Product 4991 is the same board without it |
 | 1 | STEMMA QT / Qwiic cable with bare or socket ends, 15 cm or longer | Red 3V3, black GND, blue SDA, yellow SCL |
 | 4 | M2 x 6 screw | Through the board's corner holes into the posts |
 | 1 | Body: `case/out/3mf/tapdeck-body-volume-knob.3mf` | Instead of `tapdeck-body.3mf` |
 | 1 | Knob: `case/out/3mf/tapdeck-volume-knobs.3mf` | Two sizes. Measure the shaft from the encoder's metal body to its end, and use the one that fits: 15 or 20 mm. The one for 15 mm is 5 mm less tall |
 
-Join the cable's four wires to the same four pads of the PN532 as the reader's own: they share them.
-Put the encoder board in before the face plate, with the encoder towards the wall and the shaft through the hole, and
-use a socket on the board's rear edge. The encoder's nut and washer are not used. Push the knob on last.
+Join the cable's four wires to the same four pads of the PN532 as the reader's own: they share them. Use a socket on
+the board's rear edge. The encoder's nut and washer are not used.
 
-`case/volume_knob.py` makes these parts. For another shaft length or a tighter fit, change the numbers at its
-top. Nothing of this has been printed or tried with a real encoder yet.
+**Arduino Modulino Knob**
+
+| Qty | Part | Notes |
+|---|---|---|
+| 1 | Arduino Modulino Knob, ABX00107 | Pull its white knob off |
+| 1 | Qwiic cable with pin ends, 15 cm, such as Adafruit 4209 | From one of the board's white sockets to the display board's GND, 3V3, SDA and SCL |
+| 1 | Qwiic cable with socket ends, 15 cm, such as Adafruit 4397 | From the other white socket to the reader's pins |
+| 4 | M3 x 6 screw | Through the board's corner holes into the posts |
+| 1 | Body: `case/out/3mf/tapdeck-body-volume-knob-modulino.3mf` | Instead of `tapdeck-body.3mf` |
+| 1 | Knob: `case/out/3mf/tapdeck-volume-knob-modulino.3mf` | Print this first and try it on the shaft |
+
+Nothing is soldered on the knob board. The reader's wires come off the display board and go to the knob board, which
+passes everything on: its two sockets are the same four lines. Black is GND, red 3V3 (VCC on the reader), blue SDA
+(orange on some cables) and yellow SCL. The board goes in with its row of four pads away from the face plate. The row
+can take a pin header instead of a cable; from the back, with the pads at the top, it is SCL, SDA, 3V3 and GND from
+left to right.
+
+For both: put the board in before the face plate, with the encoder towards the wall and the shaft through the hole.
+Push the knob on last. `case/volume_knob.py` and `case/volume_knob_modulino.py` make these parts. For a tighter or
+looser knob, change `SHAFT_D` and `SHAFT_FLAT` at the top of the first one: both use them.
 
 ### Menu
 

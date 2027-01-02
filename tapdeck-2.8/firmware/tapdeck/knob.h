@@ -1,4 +1,5 @@
-// The volume knob: Adafruit's I2C rotary encoder breakout (5880 or 4991), on the card reader's wires.
+// The volume knob, on the card reader's wires: Adafruit's I2C rotary encoder breakout (5880 or 4991) or
+// Arduino's Modulino Knob (ABX00107).
 // A device without one works the same: it is looked for now and then, at no cost worth mentioning.
 #pragma once
 

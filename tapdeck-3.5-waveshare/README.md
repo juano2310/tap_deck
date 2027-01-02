@@ -47,6 +47,10 @@ As in the [2.8" README](../tapdeck-2.8/README.md), except:
 | SCL (GPIO7) | SCL |
 | GND | GND |
 
+These are the last four holes, away from the battery connector, of the row next to the board's name: SCL, SDA, GND
+and 3V3, with 3V3 at the end. In the other row, at the edge of the board, the same four places are the serial port:
+the reader then has power, but the screen says there is no reader.
+
 ![The face plate from behind: as printed, and with the display, its brackets and the reader fitted](docs/img/plate_back.png)
 
 This picture is made by `case/render_back.py`.

@@ -1571,7 +1571,7 @@ static void startAccessPoint() {
 // The knob on the side: turning it is the volume, pressing it opens the menu. In a list it goes from row
 // to row instead, and pressing takes one. True when it was used.
 static bool readKnob(const ui::Model& m, uint32_t now) {
-  const int PER_CLICK = 2;                    // of 100
+  const int PER_CLICK = 1;                    // of 100
   int steps;
   bool pressed;
   bool ok = knob::poll(steps, pressed);
