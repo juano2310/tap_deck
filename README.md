@@ -6,68 +6,104 @@
   Tap Deck
 </h1>
 
-Tap an NFC card and the album starts on Sonos. Leave the card on the ledge while it plays or take it
-away: the music plays on. The
-screen shows the cover, the song, the artist and the album, with Previous, Pause or Play, and Next.
-Tap Next or Previous as often as you like: the screen goes along with every tap, and the music changes when you stop.
-When the room plays a line-in, the TV or a radio station, it shows the name of that, with an icon
-where there is no cover.
-A card can also start a [game on a MiSTer](#games-on-a-mister).
+Tap Deck plays an album on your Sonos speakers when you place a card on it. It is a small device with a touch screen and
+an NFC reader, in a 3D-printed case. This repository has everything to build one: the case and print files, the
+firmware, and the app that makes the cards.
 
 ![The device from the front, with an album card on its ledge](tapdeck-3.5-waveshare/docs/img/front.png)
 
-It is built around the [Waveshare ESP32-S3-Touch-LCD-3.5](https://www.waveshare.com/product/esp32-s3-touch-lcd-3.5.htm),
-a 3.5" touch screen with Wi-Fi and Bluetooth, and a PN532 card reader, in a printed case. A
-[volume knob](tapdeck-3.5-waveshare/README.md#volume-knob-optional) on its side is optional.
+## The device
 
-The same firmware and body also work with another 3.5" board, the [LCDwiki ES3C35P](tapdeck-3.5-lcdwiki/README.md).
-That version has not run on a real board yet.
+**Cards.** Each card holds the link of one album or playlist. Place it on the ledge and the music starts. Leave the card
+there while it plays or take it away: the music plays on. A card can also start a [game on a MiSTer](#games-on-a-mister).
 
-**To build one, start with the [build guide](tapdeck-3.5-waveshare/README.md):** parts, wiring, printing, assembly,
-firmware and what has been tested.
+**Screen.** It shows the cover, the song, the artist and the album, with Previous, Pause or Play, and Next. Tap Next or
+Previous as often as you like: the screen goes along with every tap, and the music changes when you stop. When the room
+plays a line-in, the TV or a radio station, it shows the name of that. The [menu](tapdeck-3.5-waveshare/README.md#menu) has the room,
+shuffle, brightness and Wi-Fi.
 
-    tapdeck-3.5-waveshare/   the device: firmware, case, print files and the build guide
-    tapdeck-3.5-lcdwiki/     the version for the LCDwiki board: firmware and face plate
-    app/                     Flutter app for Android, iOS and the web: designs the cards, writes them, sets the device up
-    assets/                  Fonts (Inter, JetBrains Mono, both OFL), the logo, the icons and the made-up demo album
-    site/, tools/            the web site, and the scripts that make it, its pictures and the releases
+![The screens](tapdeck-3.5-waveshare/docs/img/screens.png)
 
-Every push that touches `app/` builds the Android app: open the run under Actions and download
-`tap-deck-android`.
+**Volume knob.** Optional, on the right side. Turn it for the volume, press it for the menu.
 
-## Logo
+![The device with the volume knob](tapdeck-3.5-waveshare/docs/img/volume_knob.png)
 
-![The logo on a dark ground, on a light ground, and as the app icon](assets/logo/png/sheet.png)
+**No server in between.** The device talks to the speakers directly over the home network. It needs no account of its
+own: the speaker plays from the music service that is already in your Sonos app.
 
-The tap sign, a ring with three waves on each side. It says "tap here" and nothing
-about what the card starts, so it fits music, games or anything else. It is drawn in one place, `assets/logo/logo.py`, which
-writes the files in `assets/logo`, the app's launcher icons in `app/tool/icons`, and the tap sign in
-the tap zone of each face plate.
-
-| File | Use |
+| | |
 |---|---|
-| `assets/logo/tapdeck_mark.svg` | The mark in the light ink, for dark grounds |
-| `assets/logo/tapdeck_mark_ink.svg` | The mark in the dark ink, for light grounds |
-| `assets/logo/tapdeck_mark_small.svg` | The mark with two waves and a heavier line, for sizes under 60 px wide |
-| `assets/logo/tapdeck_mark_small_ink.svg` | The same in the dark ink |
-| `assets/logo/tapdeck_icon.svg` | The app icon: the sign in white at 62% of the width of a black tile |
-| `assets/logo/png/` | The same as PNG. `tapdeck_mark.png` is 200 px wide, with `2.0x` and `3.0x` copies |
+| Board | [Waveshare ESP32-S3-Touch-LCD-3.5](https://www.waveshare.com/product/esp32-s3-touch-lcd-3.5.htm): 3.5" touch screen, 320 x 480, Wi-Fi and Bluetooth |
+| Card reader | PN532 |
+| Cards | NTAG213, 215 or 216, credit-card size |
+| Music | Spotify, Apple Music, Tidal or Deezer |
+| Size | 152 x 97 x 109 mm, on 3 mm feet. The face leans back at 50 degrees |
+| Case | Printed in black or white, without supports. The face is UV printed. No screw shows from the front, the top or the back |
+| Power | USB-C, at the back |
 
-- The mark stands on no tile. On the web site, on the face plate and in the title of
-  this page it stands before the name, as tall as the capitals; in the app it stands alone, and so it does on
-  the device's screen, which has the name printed under it.
-- Two inks only: #F2F1EC on dark, #0A0A09 on light. No other colours, tilt or outline.
-- Keep a quarter of its width free around it, and do not show it under 20 px wide.
-- On the case it is printed in the tap zone, with a lighter line.
-- The [Risso Design](https://rissodesign.com/) logo stands under the name on the face plate only. Its drawing is in
-  `assets/logo/risso.py`.
-- It is a plain drawing, not the NFC Forum's N-Mark or Wayfinding Mark. Those are
-  trademarks with their own licence.
+**A second board.** The same firmware and body also work with the [LCDwiki ES3C35P](tapdeck-3.5-lcdwiki/README.md),
+another 3.5" board. It needs its own face plate, and it has not run on a real board yet.
 
-To change it, edit `logo.py`, run `python assets/logo/logo.py`, then `python artwork.py` in each
-`case` folder, and `dart run tool/setup_platforms.dart` in `app`.
+## Build one
 
-![The tap sign in the tap zone of the face plate](assets/logo/png/on_case.png)
+The [build guide](tapdeck-3.5-waveshare/README.md) goes through it step by step:
+
+1. [Get the parts](tapdeck-3.5-waveshare/README.md#parts): the screen board, the card reader, a USB-C ribbon, four feet and fifteen screws.
+2. [Print the case](tapdeck-3.5-waveshare/README.md#printing) and [the artwork on its face](tapdeck-3.5-waveshare/README.md#uv-printing-the-face-plate).
+3. [Connect the reader](tapdeck-3.5-waveshare/README.md#wiring) with four wires, and [put it together](tapdeck-3.5-waveshare/README.md#assembly).
+4. [Install the firmware](https://juano2310.github.io/tap_deck/install/) from the browser, over USB.
+5. [Give it Wi-Fi](tapdeck-3.5-waveshare/README.md#first-start) from the app, and [make your cards](app/README.md).
+
+The guide also says [what has been tested, and what has not](tapdeck-3.5-waveshare/README.md#what-has-been-checked-and-what-has-not).
+
+## Files
+
+### To print
+
+Bambu Studio projects for the H2D, in [`tapdeck-3.5-waveshare/case/out/3mf`](tapdeck-3.5-waveshare/case/out/3mf). The estimates
+are for matte PLA.
+
+| File | What | Estimate |
+|---|---|---|
+| [`tapdeck-body.3mf`](tapdeck-3.5-waveshare/case/out/3mf/tapdeck-body.3mf) | Body | 3 h 40 min, 166 g |
+| [`tapdeck-body-volume-knob.3mf`](tapdeck-3.5-waveshare/case/out/3mf/tapdeck-body-volume-knob.3mf) | Body for the volume knob, instead of the one above | 3 h 46 min, 167 g |
+| [`tapdeck-volume-knob.3mf`](tapdeck-3.5-waveshare/case/out/3mf/tapdeck-volume-knob.3mf) | The knob | 33 min, 8 g |
+| [`tapdeck-face-plate.3mf`](tapdeck-3.5-waveshare/case/out/3mf/tapdeck-face-plate.3mf) | Face plate, card ledge and the two display brackets | 1 h 28 min, 60 g |
+| [`tapdeck-uv-rig.3mf`](tapdeck-3.5-waveshare/case/out/3mf/tapdeck-uv-rig.3mf) | Optional: a prop that holds the face plate level for UV printing | 15 min, 6 g |
+| [`tapdeck-usb-socket-test.3mf`](tapdeck-3.5-waveshare/case/out/3mf/tapdeck-usb-socket-test.3mf) | Optional: a small piece to try the USB-C socket in | 23 min, 8 g |
+
+For another printer, the same parts are in [`case/out`](tapdeck-3.5-waveshare/case/out) as STL, and as STEP to change them in CAD.
+The LCDwiki board's face plate is in [its own folder](tapdeck-3.5-lcdwiki/case/out/3mf).
+
+### Face artwork
+
+In [`tapdeck-3.5-waveshare/case/out/uv`](tapdeck-3.5-waveshare/case/out/uv), at true size. Print
+[`face_plate_uv_print.svg`](tapdeck-3.5-waveshare/case/out/uv/face_plate_uv_print.svg) on a black plate and
+[`face_plate_uv_white_plate_print.svg`](tapdeck-3.5-waveshare/case/out/uv/face_plate_uv_white_plate_print.svg) on a white
+one. The [build guide](tapdeck-3.5-waveshare/README.md#uv-printing-the-face-plate) explains the others.
+
+### Firmware and app
+
+Every [release](https://github.com/juano2310/tap_deck/releases) has the firmware for both boards: the `-full.bin` file is
+for USB, the `-app.bin` file for an update. The web app is at https://juano2310.github.io/tap_deck/app/. For the Android
+app, open the latest App run under Actions and download `tap-deck-android`.
+
+### Folders
+
+    tapdeck-3.5-waveshare/
+      README.md              the build guide
+      case/                  the case as a parametric model (CadQuery): change a number, run case.py
+      case/out/              what to print: 3MF, STL, STEP and the face artwork
+      print/                 makes the Bambu Studio projects and checks them
+      firmware/tapdeck/      the firmware, an Arduino sketch for the ESP32-S3
+      firmware/host/         runs the firmware's own code on a PC: tests, and pictures of the screens
+      firmware/flash.ps1     installs the firmware over USB from Windows
+    tapdeck-3.5-lcdwiki/     the same for the LCDwiki board: its firmware and face plate
+    app/                     Flutter app for Android, iOS and the web: designs the cards, writes them, sets the device up
+    site/                    the web site, with the USB installer
+    tools/                   scripts that make the web site, the pictures and the releases
+    assets/                  the logo, the icons, the fonts (Inter and JetBrains Mono, both OFL) and a made-up demo album
+    docs/                    notes on YouTube Music
 
 ## Games on a MiSTer
 
@@ -180,6 +216,40 @@ visitor's browser loads it from Apple. An album that cannot be looked up is show
 
 One thing differs from Fox One on purpose: the hero picture carries no scrim, because it is drawn on the page's own
 ground and no words lie on the device.
+
+## Logo
+
+![The logo on a dark ground, on a light ground, and as the app icon](assets/logo/png/sheet.png)
+
+The tap sign, a ring with three waves on each side. It says "tap here" and nothing
+about what the card starts, so it fits music, games or anything else. It is drawn in one place, `assets/logo/logo.py`, which
+writes the files in `assets/logo`, the app's launcher icons in `app/tool/icons`, and the tap sign in
+the tap zone of each face plate.
+
+| File | Use |
+|---|---|
+| `assets/logo/tapdeck_mark.svg` | The mark in the light ink, for dark grounds |
+| `assets/logo/tapdeck_mark_ink.svg` | The mark in the dark ink, for light grounds |
+| `assets/logo/tapdeck_mark_small.svg` | The mark with two waves and a heavier line, for sizes under 60 px wide |
+| `assets/logo/tapdeck_mark_small_ink.svg` | The same in the dark ink |
+| `assets/logo/tapdeck_icon.svg` | The app icon: the sign in white at 62% of the width of a black tile |
+| `assets/logo/png/` | The same as PNG. `tapdeck_mark.png` is 200 px wide, with `2.0x` and `3.0x` copies |
+
+- The mark stands on no tile. On the web site, on the face plate and in the title of
+  this page it stands before the name, as tall as the capitals; in the app it stands alone, and so it does on
+  the device's screen, which has the name printed under it.
+- Two inks only: #F2F1EC on dark, #0A0A09 on light. No other colours, tilt or outline.
+- Keep a quarter of its width free around it, and do not show it under 20 px wide.
+- On the case it is printed in the tap zone, with a lighter line.
+- The [Risso Design](https://rissodesign.com/) logo stands under the name on the face plate only. Its drawing is in
+  `assets/logo/risso.py`.
+- It is a plain drawing, not the NFC Forum's N-Mark or Wayfinding Mark. Those are
+  trademarks with their own licence.
+
+To change it, edit `logo.py`, run `python assets/logo/logo.py`, then `python artwork.py` in each
+`case` folder, and `dart run tool/setup_platforms.dart` in `app`.
+
+![The tap sign in the tap zone of the face plate](assets/logo/png/on_case.png)
 
 ---
 
